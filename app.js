@@ -1,185 +1,440 @@
 
-const navItems = document.querySelectorAll("[data-view]");
+(() => {
+  "use strict";
 
-const breadcrumb = document.getElementById("breadcrumbCurrent");
-const promptTitle = document.getElementById("promptTitle");
-const toolSelect = document.getElementById("toolSelect");
-const promptInput = document.getElementById("promptInput");
-const resultBox = document.getElementById("resultBox");
-const notice = document.getElementById("notice");
-const toast = document.getElementById("toast");
+  const SUPABASE_URL = "https://ffmkdvmoyaostffoqkop.supabase.co";
 
-const viewNames = {
-  home: "Overview",
-  image: "Image Studio",
-  video: "Video Studio",
-  audio: "Audio Studio",
-  coding: "Coding",
-  research: "Deep Research",
-  automation: "Automations",
-  plans: "Plans",
-  settings: "Settings"
-};
+  // अपनी Supabase Publishable Key यहाँ डालें।
+  // Service Role Key या Mesh API Key यहाँ कभी न डालें।
+  const SUPABASE_PUBLISHABLE_KEY =
+    "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY_HERE";
 
-const promptNames = {
-  image: "Describe the image you imagine.",
-  video: "Describe the video you want to create.",
-  audio: "Describe the sound or audio you need.",
-  coding: "What would you like to build or fix?",
-  research: "What topic should we investigate?"
-};
+  const $ = (id) => document.getElementById(id);
 
-// Toast notification
-let toastTimer;
+  const authView = $("auth-view");
+  const appView = $("app-view");
+  const authMessage = $("auth-message");
+  const appMessage = $("app-message");
+  const authSubmit = $("auth-submit");
+  const loginTab = $("login-tab");
+  const signupTab = $("signup-tab");
 
-function showToast(message) {
-  if (!toast) return;
+  let mode = "login";
+  let currentUser = null;
+  let busy = false;
 
-  toast.textContent = message;
-  toast.classList.add("show");
+  $("year").textContent = new Date().getFullYear();
 
-  clearTimeout(toastTimer);
-
-  toastTimer = setTimeout(() => {
-    toast.classList.remove("show");
-  }, 2600);
-}
-
-// Change dashboard section
-function selectView(view) {
-  const name = viewNames[view] || "Overview";
-
-  if (breadcrumb) {
-    breadcrumb.textContent = name;
+  if (!window.supabase?.createClient) {
+    authMessage.textContent =
+      "Supabase library could not load. Check your internet connection.";
+    return;
   }
 
-  document.querySelectorAll(".nav-item[data-view]")
-    .forEach(button => {
-      button.classList.toggle(
-        "active",
-        button.dataset.view === view
+  if (SUPABASE_PUBLISHABLE_KEY.includes("PASTE_")) {
+    authMessage.textContent =
+      "Add your Supabase Publishable key in app.js before testing.";
+    authMessage.classList.add("error");
+  }
+
+  const client = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_PUBLISHABLE_KEY
+  );
+
+  function showAuthMessage(text, error = false) {
+    authMessage.textContent = text || "";
+    authMessage.classList.toggle("error", error);
+  }
+
+  function showAppMessage(text, error = false) {
+    appMessage.textContent = text || "";
+    appMessage.classList.toggle("error", error);
+  }
+
+  function setMode(next) {
+    mode = next;
+
+    loginTab.classList.toggle("active", mode === "login");
+    signupTab.classList.toggle("active", mode === "signup");
+
+    $("name-wrap").classList.toggle(
+      "hidden",
+      mode !== "signup"
+    );
+
+    $("auth-submit").textContent =
+      mode === "login" ? "Log in" : "Create account";
+
+    $("password").autocomplete =
+      mode === "login" ? "current-password" : "new-password";
+
+    showAuthMessage("");
+  }
+
+  function showDashboard(user) {
+    currentUser = user;
+
+    authView.classList.add("hidden");
+    appView.classList.remove("hidden");
+
+    $("top-user").classList.remove("hidden");
+    $("top-email").textContent = user.email || "";
+
+    const displayName =
+      user.user_metadata?.display_name ||
+      (user.email ? user.email.split("@")[0] : "creator");
+
+    $("welcome-name").textContent = displayName;
+
+    loadWallet();
+  }
+
+  function showLoggedOut() {
+    currentUser = null;
+
+    appView.classList.add("hidden");
+    authView.classList.remove("hidden");
+
+    $("top-user").classList.add("hidden");
+    $("credit-balance").textContent = "—";
+  }
+
+  async function loadWallet() {
+    if (!currentUser) return;
+
+    $("credit-balance").textContent = "…";
+
+    const { data, error } = await client
+      .from("aidyvlo_credit_wallets")
+      .select("balance")
+      .eq("user_id", currentUser.id)
+      .maybeSingle();
+
+    if (error) {
+      $("credit-balance").textContent = "!";
+
+      showAppMessage(
+        "Could not load credits: " + error.message,
+        true
       );
-    });
 
-  if (promptNames[view]) {
-    if (toolSelect) {
-      toolSelect.value = view;
-    }
-
-    if (promptTitle) {
-      promptTitle.textContent = promptNames[view];
-    }
-
-    document.getElementById("promptPanel")
-      ?.scrollIntoView({
-        behavior: "smooth",
-        block: "center"
-      });
-  }
-
-  if (view === "plans") {
-    showToast(
-      "Subscription plans will be enabled after backend setup."
-    );
-  }
-
-  if (view === "settings") {
-    showToast(
-      "Account settings will be added with Supabase."
-    );
-  }
-
-  if (view === "automation") {
-    showToast(
-      "Email and social integrations are coming next."
-    );
-  }
-
-  document.getElementById("sidebar")
-    ?.classList.remove("open");
-}
-
-// Navigation buttons
-navItems.forEach(button => {
-  button.addEventListener("click", () => {
-    selectView(button.dataset.view);
-  });
-});
-
-// Tool selection
-if (toolSelect) {
-  toolSelect.addEventListener("change", () => {
-    const selectedTool = toolSelect.value;
-
-    if (promptTitle) {
-      promptTitle.textContent =
-        promptNames[selectedTool] || "What’s on your mind?";
-    }
-
-    if (resultBox) {
-      resultBox.hidden = true;
-    }
-  });
-}
-
-// Mobile menu
-const menuToggle = document.getElementById("menuToggle");
-
-if (menuToggle) {
-  menuToggle.addEventListener("click", () => {
-    document.getElementById("sidebar")
-      ?.classList.toggle("open");
-  });
-}
-
-// Generate button
-const generateBtn = document.getElementById("generateBtn");
-
-if (generateBtn) {
-  generateBtn.addEventListener("click", () => {
-
-    const prompt = promptInput?.value.trim();
-
-    if (!prompt) {
-      showToast("Please enter a prompt first.");
-
-      promptInput?.focus();
       return;
     }
 
-    if (!resultBox) return;
+    $("credit-balance").textContent =
+      data ? String(data.balance) : "0";
+  }
 
-    const selectedText =
-      toolSelect?.options[
-        toolSelect.selectedIndex
-      ]?.text || "AI Tool";
+  async function handleAuth(event) {
+    event.preventDefault();
 
-    resultBox.hidden = false;
+    if (busy) return;
 
-    resultBox.textContent =
-      "Your prompt is ready for the secure AI service:\n\n" +
-      "Tool: " + selectedText + "\n\n" +
-      "Prompt: " + prompt + "\n\n" +
-      "Backend connection is not configured yet.\n" +
-      "Next step: Connect Supabase and AI Fiesta (Mesh) API securely.";
+    busy = true;
+    authSubmit.disabled = true;
 
-    if (notice) {
-      notice.textContent =
-        "Preview mode: No AI generation request was sent.";
+    showAuthMessage(
+      mode === "login" ? "Logging in…" : "Creating account…"
+    );
+
+    const email = $("email").value.trim();
+    const password = $("password").value;
+
+    try {
+      if (mode === "signup") {
+        const displayName = $("display-name").value.trim();
+
+        const { data, error } = await client.auth.signUp({
+          email,
+          password,
+          options: {
+            data: {
+              display_name: displayName
+            }
+          }
+        });
+
+        if (error) throw error;
+
+        if (data.session && data.user) {
+          showDashboard(data.user);
+          showAuthMessage("");
+        } else {
+          showAuthMessage(
+            "Account created. Check your email for the verification link, then log in."
+          );
+        }
+
+      } else {
+        const { data, error } =
+          await client.auth.signInWithPassword({
+            email,
+            password
+          });
+
+        if (error) throw error;
+
+        showDashboard(data.user);
+        showAuthMessage("");
+      }
+
+    } catch (error) {
+      showAuthMessage(
+        error.message || "Authentication failed.",
+        true
+      );
+
+    } finally {
+      busy = false;
+      authSubmit.disabled = false;
+    }
+  }
+
+  async function logout() {
+    const { error } = await client.auth.signOut();
+
+    if (error) {
+      showAppMessage(error.message, true);
+    } else {
+      showLoggedOut();
+    }
+  }
+
+  function newRequestId() {
+    if (crypto.randomUUID) {
+      return crypto.randomUUID();
     }
 
-    resultBox.scrollIntoView({
-      behavior: "smooth",
-      block: "nearest"
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(
+      /[xy]/g,
+      (c) => {
+        const r = Math.random() * 16 | 0;
+
+        return (
+          c === "x" ? r : (r & 3 | 8)
+        ).toString(16);
+      }
+    );
+  }
+
+  async function generate(action) {
+    if (!currentUser || busy) return;
+
+    const prompt = $(
+      action === "chat" ? "chat-prompt" : "image-prompt"
+    ).value.trim();
+
+    const resultBox = $(
+      action === "chat" ? "chat-result" : "image-result"
+    );
+
+    const button = $(
+      action === "chat" ? "chat-generate" : "image-generate"
+    );
+
+    if (!prompt) {
+      showAppMessage("Enter a prompt first.", true);
+      return;
+    }
+
+    busy = true;
+    button.disabled = true;
+    button.textContent = "Generating…";
+
+    resultBox.classList.remove("hidden");
+    resultBox.textContent =
+      "Working on your request. Please wait…";
+
+    showAppMessage("");
+
+    try {
+      const {
+        data: sessionData,
+        error: sessionError
+      } = await client.auth.getSession();
+
+      if (sessionError || !sessionData.session) {
+        throw new Error(
+          "Your session expired. Please log in again."
+        );
+      }
+
+      const { data, error } =
+        await client.functions.invoke("aidyvlo-ai", {
+          body: {
+            action,
+            prompt,
+            request_id: newRequestId()
+          }
+        });
+
+      if (error) {
+        let detail = error.message || "Function request failed";
+
+        try {
+          const context = error.context;
+
+          if (context && typeof context.json === "function") {
+            const payload = await context.json();
+
+            detail =
+              payload.message ||
+              payload.error ||
+              detail;
+          }
+        } catch (_) {}
+
+        throw new Error(detail);
+      }
+
+      if (!data?.success) {
+        throw new Error(
+          data?.message ||
+          data?.error ||
+          "Generation failed."
+        );
+      }
+
+      resultBox.replaceChildren();
+
+      if (action === "chat") {
+        const text =
+          data.result?.choices?.[0]?.message?.content;
+
+        resultBox.textContent =
+          typeof text === "string"
+            ? text
+            : JSON.stringify(data.result, null, 2);
+
+      } else {
+        const imageUrl =
+          data.result?.data?.[0]?.url ||
+          data.result?.choices?.[0]?.message
+            ?.images?.[0]?.image_url?.url;
+
+        if (
+          imageUrl &&
+          /^https:\/\//i.test(imageUrl)
+        ) {
+          const img = document.createElement("img");
+
+          img.src = imageUrl;
+          img.alt = "AI generated image";
+          img.loading = "lazy";
+
+          resultBox.appendChild(img);
+
+          const link = document.createElement("a");
+
+          link.href = imageUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = "Open generated image";
+
+          resultBox.appendChild(link);
+
+        } else {
+          resultBox.textContent =
+            JSON.stringify(data.result, null, 2);
+        }
+      }
+
+      showAppMessage(
+        `Done. ${data.credits_used} credits used; ${data.credits_remaining ?? "?"} remaining.`
+      );
+
+      await loadWallet();
+
+    } catch (error) {
+      resultBox.textContent =
+        error.message || "Something went wrong.";
+
+      showAppMessage(
+        error.message || "Generation failed.",
+        true
+      );
+
+      await loadWallet();
+
+    } finally {
+      busy = false;
+      button.disabled = false;
+
+      button.innerHTML =
+        action === "chat"
+          ? 'Generate response <span>→</span>'
+          : 'Generate image <span>→</span>';
+    }
+  }
+
+  loginTab.addEventListener("click", () => {
+    setMode("login");
+  });
+
+  signupTab.addEventListener("click", () => {
+    setMode("signup");
+  });
+
+  $("auth-form").addEventListener(
+    "submit",
+    handleAuth
+  );
+
+  $("logout-btn").addEventListener(
+    "click",
+    logout
+  );
+
+  $("chat-generate").addEventListener(
+    "click",
+    () => generate("chat")
+  );
+
+  $("image-generate").addEventListener(
+    "click",
+    () => generate("image")
+  );
+
+  document.querySelectorAll(".tool-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".tool-tab").forEach((item) => {
+        item.classList.toggle("active", item === tab);
+      });
+
+      $("chat-tool").classList.toggle(
+        "hidden",
+        tab.dataset.tool !== "chat"
+      );
+
+      $("image-tool").classList.toggle(
+        "hidden",
+        tab.dataset.tool !== "image"
+      );
+
+      showAppMessage("");
     });
   });
-}
 
-// Footer year
-const yearElement = document.getElementById("year");
+  client.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_OUT") {
+      showLoggedOut();
+    } else if (session?.user) {
+      showDashboard(session.user);
+    }
+  });
 
-if (yearElement) {
-  yearElement.textContent = new Date().getFullYear();
-}
+  client.auth.getSession().then(({ data, error }) => {
+    if (error) {
+      showAuthMessage(error.message, true);
+    }
 
-console.log("Aidyvlo application initialized successfully.");
+    if (data.session?.user) {
+      showDashboard(data.session.user);
+    } else {
+      showLoggedOut();
+    }
+  });
+
+})();
+    

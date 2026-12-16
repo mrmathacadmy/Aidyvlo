@@ -4,7 +4,7 @@
 
   const SUPABASE_URL = "https://ffmkdvmoyaostffoqkop.supabase.co";
 
-  // अपनी Supabase Publishable Key यहाँ डालें।
+  sb_publishable_3zzeqP3SPsQBtgQrTYzbnQ_1fnLAGIZ
   // Service Role Key या Mesh API Key यहाँ कभी न डालें।
   const SUPABASE_PUBLISHABLE_KEY =
     "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY_HERE";

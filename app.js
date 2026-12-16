@@ -4,10 +4,10 @@
 
   const SUPABASE_URL = "https://ffmkdvmoyaostffoqkop.supabase.co";
 
-  sb_publishable_3zzeqP3SPsQBtgQrTYzbnQ_1fnLAGIZ
+
   // Service Role Key या Mesh API Key यहाँ कभी न डालें।
   const SUPABASE_PUBLISHABLE_KEY =
-    "PASTE_YOUR_SUPABASE_PUBLISHABLE_KEY_HERE";
+    "sb_publishable_3zzeqP3SPsQBtgQrTYzbnQ_1fnLAGIZ";
 
   const $ = (id) => document.getElementById(id);
 

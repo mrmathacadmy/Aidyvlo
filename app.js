@@ -1,15 +1,241 @@
-```javascript
+(() => {
+  "use strict";
+
+  const SUPABASE_URL = "https://ffmkdvmoyaostffoqkop.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_3zzeqP3SPsQBtgQrTYzbnQ_1fnLAGIZ";
+  const FUNCTION_NAME = "aidyvlo-ai";
+
+  let db = null;
+  let currentUser = null;
+  let authMode = "login";
+  let busy = false;
+  let activeChatId = null;
+  let chatMessages = [];
+
+  const $ = id => document.getElementById(id);
+  const show = id => $(id)?.classList.remove("hidden");
+  const hide = id => $(id)?.classList.add("hidden");
+  const setText = (id, value) => {
+    const el = $(id);
+    if (el) el.textContent = String(value ?? "");
+  };
+
+  function showMessage(id, value) {
+    setText(id, value);
+  }
+
+  function friendlyError(error) {
+    const message = String(error?.message || error || "Unknown error");
+    const lower = message.toLowerCase();
+    if (lower.includes("invalid login credentials")) return "Email ya password galat hai.";
+    if (lower.includes("email not confirmed")) return "Email confirm karein, phir login karein.";
+    if (lower.includes("user already registered")) return "Account pehle se registered hai. Login karein.";
+    if (lower.includes("failed to fetch")) return "Internet connection ya Supabase server check karein.";
+    return message;
+  }
+
+  function setButtonBusy(id, state, busyLabel = "Please wait...") {
+    const button = $(id);
+    if (!button) return;
+    if (state) {
+      if (!button.dataset.oldLabel) button.dataset.oldLabel = button.textContent;
+      button.disabled = true;
+      button.textContent = busyLabel;
+    } else {
+      button.disabled = false;
+      if (button.dataset.oldLabel) {
+        button.textContent = button.dataset.oldLabel;
+        delete button.dataset.oldLabel;
+      }
+    }
+  }
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    $("login-tab")?.classList.toggle("active", mode === "login");
+    $("signup-tab")?.classList.toggle("active", mode === "signup");
+    $("name-field")?.classList.toggle("hidden", mode !== "signup");
+    setText("auth-submit", mode === "signup" ? "Create account" : "Login");
+    const password = $("password");
+    if (password) password.autocomplete = mode === "signup" ? "new-password" : "current-password";
+    showMessage("auth-message", "");
+  }
+
+  function closeDashboard() {
+    currentUser = null;
+    activeChatId = null;
+    chatMessages = [];
+    hide("dashboard");
+    show("auth");
+    renderMessages();
+  }
+
+  function openDashboard(user) {
+    if (!user) return;
+    currentUser = user;
+    hide("auth");
+    show("dashboard");
+    const displayName = user.user_metadata?.display_name || user.email?.split("@")[0] || "Creator";
+    setText("welcome", displayName);
+    setText("user-email", user.email || "");
+    navigate("chat");
+    loadCredits();
+    loadChatHistory();
+    renderPlatforms();
+    loadProjects();
+  }
+
+  async function initializeApp() {
+    setText("year", new Date().getFullYear());
+
+    if (!window.supabase?.createClient) {
+      showMessage("auth-message", "Supabase SDK load nahi hui. Internet check karke refresh karein.");
+      return;
+    }
+
+    try {
+      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      });
     } catch (error) {
       showMessage("auth-message", friendlyError(error));
+      return;
+    }
+
+    $("login-tab")?.addEventListener("click", () => setAuthMode("login"));
+    $("signup-tab")?.addEventListener("click", () => setAuthMode("signup"));
+
+    $("toggle-password")?.addEventListener("click", () => {
+      const input = $("password");
+      if (!input) return;
+      const reveal = input.type === "password";
+      input.type = reveal ? "text" : "password";
+      setText("toggle-password", reveal ? "Hide" : "Show");
+    });
+
+    $("auth-form")?.addEventListener("submit", handleAuth);
+    $("logout")?.addEventListener("click", handleLogout);
+    $("new-chat")?.addEventListener("click", newChat);
+
+    $("menu-toggle")?.addEventListener("click", () => $("sidebar")?.classList.toggle("open"));
+    $("sidebar-close")?.addEventListener("click", () => $("sidebar")?.classList.remove("open"));
+    $("profile-menu")?.addEventListener("click", () => $("sidebar")?.classList.toggle("open"));
+
+    $("plus-button")?.addEventListener("click", event => {
+      event.stopPropagation();
+      $("plus-menu")?.classList.toggle("hidden");
+    });
+
+    document.querySelectorAll("[data-tool]").forEach(button => {
+      button.addEventListener("click", () => {
+        navigate(button.dataset.tool);
+        hide("plus-menu");
+      });
+    });
+    document.querySelectorAll("[data-back-chat]").forEach(button => {
+      button.addEventListener("click", () => navigate("chat"));
+    });
+    document.querySelectorAll("[data-suggestion]").forEach(button => {
+      button.addEventListener("click", () => {
+        const input = $("chat-prompt");
+        if (input) { input.value = button.dataset.suggestion || ""; input.focus(); }
+      });
+    });
+
+    $("chat-btn")?.addEventListener("click", sendChat);
+    $("chat-prompt")?.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendChat(); }
+    });
+    $("image-btn")?.addEventListener("click", () => generateMedia("image"));
+    $("video-btn")?.addEventListener("click", () => generateMedia("video"));
+    $("audio-btn")?.addEventListener("click", () => generateMedia("audio"));
+    $("coding-btn")?.addEventListener("click", generateCode);
+    $("research-btn")?.addEventListener("click", research);
+    $("save-platform")?.addEventListener("click", () => savePlatform($("platform-name")?.value || ""));
+    $("platform-name")?.addEventListener("keydown", event => {
+      if (event.key === "Enter") { event.preventDefault(); savePlatform($("platform-name").value); }
+    });
+    $("add-platform-open")?.addEventListener("click", () => navigate("social"));
+    $("save-project")?.addEventListener("click", saveProject);
+
+    document.addEventListener("click", event => {
+      const menu = $("plus-menu");
+      if (menu && !menu.contains(event.target) && event.target !== $("plus-button")) hide("plus-menu");
+    });
+
+    db.auth.onAuthStateChange((event, session) => {
+      if (session?.user) openDashboard(session.user);
+      else if (event === "SIGNED_OUT") closeDashboard();
+    });
+
+    try {
+      const { data, error } = await db.auth.getSession();
+      if (error) throw error;
+      if (data.session?.user) openDashboard(data.session.user);
+      else closeDashboard();
+    } catch (error) {
+      showMessage("auth-message", friendlyError(error));
+    }
+  }
+
+  async function handleAuth(event) {
+    event.preventDefault();
+    if (!db || busy) {
+      if (!db) showMessage("auth-message", "Supabase load nahi hua. Page refresh karein.");
+      return;
+    }
+
+    const emailInput = $("email");
+    const passwordInput = $("password");
+    const email = emailInput?.value.trim() || "";
+    const password = passwordInput?.value || "";
+    const name = $("name")?.value.trim() || "";
+
+    if (!email || !password) {
+      showMessage("auth-message", "Email aur password dono bharein.");
+      return;
+    }
+    if (password.length < 6) {
+      showMessage("auth-message", "Password kam se kam 6 characters ka hona chahiye.");
+      return;
+    }
+    if (authMode === "signup" && !name) {
+      showMessage("auth-message", "Account banane ke liye apna naam likhein.");
+      return;
+    }
+
+    busy = true;
+    setButtonBusy("auth-submit", true, authMode === "signup" ? "Creating..." : "Logging in...");
+    showMessage("auth-message", authMode === "signup" ? "Account create ho raha hai..." : "Login ho raha hai...");
+
+    try {
+      let result;
+      if (authMode === "signup") {
+        result = await db.auth.signUp({
+          email,
+          password,
+          options: { data: { display_name: name } }
+        });
+      } else {
+        result = await db.auth.signInWithPassword({ email, password });
+      }
+      if (result.error) throw result.error;
+
+      if (result.data?.session?.user) {
+        openDashboard(result.data.session.user);
+        showMessage("app-message", "Login successful.");
+      } else if (authMode === "signup") {
+        showMessage("auth-message", "Account create ho gaya. Email confirmation maange to inbox check karein.");
+      } else {
+        showMessage("auth-message", "Login session nahi mili. Dobara try karein.");
+      }
+    } catch (error) {
+      showMessage("auth-message", friendlyError(error));
+      // Keep email/password values so the user can correct and retry.
     } finally {
       busy = false;
-
       setButtonBusy("auth-submit", false);
-
-      setText(
-        "auth-submit",
-        authMode === "signup" ? "Create account" : "Login"
-      );
+      setText("auth-submit", authMode === "signup" ? "Create account" : "Login");
     }
   }
 
@@ -102,8 +328,7 @@
         .select("balance")
         .eq("user_id", currentUser.id)
         .maybeSingle();
-
-      if (error) throw error;
+              if (error) throw error;
 
       setText("credits", data?.balance ?? "—");
     } catch (error) {
@@ -451,7 +676,7 @@
       setButtonBusy(buttonId, false);
     }
   }
-    async function runTextTool(
+       async function runTextTool(
     prompt,
     resultId,
     buttonId,
@@ -726,4 +951,4 @@
     initializeApp();
   }
 
-})();
+})(); 

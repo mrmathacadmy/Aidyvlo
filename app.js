@@ -88,20 +88,6 @@
   async function initializeApp() {
     setText("year", new Date().getFullYear());
 
-    if (!window.supabase?.createClient) {
-      showMessage("auth-message", "Supabase SDK load nahi hui. Internet check karke refresh karein.");
-      return;
-    }
-
-    try {
-      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-      });
-    } catch (error) {
-      showMessage("auth-message", friendlyError(error));
-      return;
-    }
-
     $("login-tab")?.addEventListener("click", () => setAuthMode("login"));
     $("signup-tab")?.addEventListener("click", () => setAuthMode("signup"));
 
@@ -162,6 +148,25 @@
       const menu = $("plus-menu");
       if (menu && !menu.contains(event.target) && event.target !== $("plus-button")) hide("plus-menu");
     });
+
+    // Attach form and UI listeners before checking the Supabase SDK.
+    // This keeps Show/Hide and form feedback working even if the CDN is blocked.
+    if (!window.supabase?.createClient) {
+      showMessage(
+        "auth-message",
+        "Supabase SDK load nahi hui. Internet/CDN block ho sakta hai. Page refresh karke dobara try karein."
+      );
+      return;
+    }
+
+    try {
+      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      });
+    } catch (error) {
+      showMessage("auth-message", friendlyError(error));
+      return;
+    }
 
     db.auth.onAuthStateChange((event, session) => {
       if (session?.user) openDashboard(session.user);
@@ -253,7 +258,8 @@
       showMessage("app-message", friendlyError(error));
     }
   }
-    function navigate(sectionId) {
+
+  function navigate(sectionId) {
     const target = $(sectionId);
 
     if (!target) {
@@ -328,8 +334,124 @@
         .select("balance")
         .eq("user_id", currentUser.id)
         .maybeSingle();
-              if (error) throw error;
 
+      if (error) throw error;
+      setText("credits", data?.balance ?? 0);
+    } catch (error) {
+      console.error("Credits load error:", error);
+    }
+  }
+
+  async function sendChat() {
+    const input = $("chat-prompt");
+    const prompt = input?.value.trim() || "";
+    if (!prompt || busy) return;
+
+    if (!currentUser) {
+      showMessage("auth-message", "Chat use karne ke liye login karein.");
+      return;
+    }
+
+    input.value = "";
+    addMessage("user", prompt);
+    busy = true;
+    setButtonBusy("chat-btn", true, "Sending...");
+
+    const pendingId = addMessage("assistant", "Soch raha hoon...");
+
+    try {
+      const data = await callAI({
+        action: "chat",
+        prompt,
+        chat_id: activeChatId
+      });
+
+      const answer = data.reply || data.response || data.output || "Koi response nahi mila.";
+      updateMessage(pendingId, answer);
+      if (data.chat_id) activeChatId = data.chat_id;
+      await saveChatMessage("user", prompt);
+      await saveChatMessage("assistant", answer);
+      loadChatHistory();
+    } catch (error) {
+      updateMessage(pendingId, "Error: " + friendlyError(error));
+    } finally {
+      busy = false;
+      setButtonBusy("chat-btn", false);
+    }
+  }
+
+  function addMessage(role, content) {
+    const id = "msg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
+    chatMessages.push({ id, role, content });
+    renderMessages();
+    return id;
+  }
+
+  function updateMessage(id, content) {
+    const item = chatMessages.find(message => message.id === id);
+    if (item) item.content = content;
+    renderMessages();
+  }
+
+  function renderMessages() {
+    const container = $("chat-messages");
+    if (!container) return;
+
+    container.innerHTML = "";
+
+    if (!chatMessages.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-chat";
+      empty.textContent = "Aidyvlo mein aapka swagat hai. Aaj kya banana ya poochhna chahte hain?";
+      container.appendChild(empty);
+      return;
+    }
+
+    chatMessages.forEach(message => {
+      const row = document.createElement("div");
+      row.className = "message " + message.role;
+      const bubble = document.createElement("div");
+      bubble.className = "message-bubble";
+      bubble.textContent = message.content;
+      row.appendChild(bubble);
+      container.appendChild(row);
+    });
+
+    container.scrollTop = container.scrollHeight;
+  }
+
+  async function saveChatMessage(role, content) {
+    if (!db || !currentUser) return;
+
+    try {
+      const { error } = await db.from("aidyvlo_chat_history").insert({
+        user_id: currentUser.id,
+        chat_id: activeChatId,
+        role,
+        content
+      });
+      if (error) throw error;
+    } catch (error) {
+      console.error("Chat save error:", error);
+    }
+  }
+        loadCredits();
+    }
+
+    return data;
+  }
+
+  async function loadCredits() {
+    if (!db || !currentUser) return;
+
+    try {
+      const { data, error } = await db
+        .from("aidyvlo_credit_wallets")
+        .select("balance")
+        .eq("user_id", currentUser.id)
+        .maybeSingle();
+
+      if (error) throw error;
       setText("credits", data?.balance ?? "—");
     } catch (error) {
       console.warn("Credits:", error.message);
@@ -642,20 +764,6 @@
       if (type === "video") {
         payload.duration =
           $("video-duration")?.value || "5";
-
-        payload.ratio =
-          $("video-ratio")?.value || "16:9";
-
-        payload.resolution =
-          $("video-resolution")?.value || "720p";
-      }
-
-      if (type === "audio") {
-        payload.speaker =
-          $("audio-speaker")?.value || "ritu";
-
-        payload.language =
-          $("audio-language")?.value || "hi-IN";
       }
 
       const data = await callAI(payload);
@@ -664,19 +772,19 @@
 
       showMessage(
         "app-message",
-        data.message || "Request complete."
+        type + " request complete."
       );
     } catch (error) {
       showMessage(
         "app-message",
-        "Generation error: " + friendlyError(error)
+        type + " error: " + friendlyError(error)
       );
     } finally {
       busy = false;
       setButtonBusy(buttonId, false);
     }
   }
-       async function runTextTool(
+  async function runTextTool(
     prompt,
     resultId,
     buttonId,
@@ -696,7 +804,6 @@
     setButtonBusy(buttonId, true, "Working...");
 
     show(resultId);
-
     setText(resultId, "Aidyvlo is working...");
 
     try {
@@ -762,17 +869,14 @@
 
     getPlatforms().forEach(platform => {
       const row = document.createElement("div");
-
       row.className = "platform-item";
 
       const name = document.createElement("span");
       name.textContent = platform.name;
 
       const remove = document.createElement("button");
-
       remove.type = "button";
       remove.textContent = "×";
-
       remove.setAttribute(
         "aria-label",
         "Remove " + platform.name
@@ -792,7 +896,6 @@
       });
 
       row.append(name, remove);
-
       container.appendChild(row);
     });
   }
@@ -851,7 +954,9 @@
       );
     }
 
-    const name = $("project-name")?.value.trim() || "";
+    const name =
+      $("project-name")?.value.trim() || "";
+
     const content =
       $("project-content")?.value.trim() || "";
 
@@ -918,7 +1023,6 @@
 
       data.forEach(project => {
         const item = document.createElement("div");
-
         item.className = "project-item";
 
         const heading = document.createElement("strong");
@@ -929,7 +1033,6 @@
         body.textContent = project.content || "";
 
         item.append(heading, body);
-
         list.appendChild(item);
       });
     } catch (error) {
@@ -951,4 +1054,4 @@
     initializeApp();
   }
 
-})(); 
+})();

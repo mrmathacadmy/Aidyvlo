@@ -441,11 +441,15 @@
   request_id: crypto.randomUUID()
 };
 
+const requestPayload = {
+  ...payload,
+  request_id: crypto.randomUUID()
+};
+
 const { data, error } = await db.functions.invoke(
   FUNCTION_NAME,
   { body: requestPayload }
 );
-
     if (error) {
       let detail = error.message;
 

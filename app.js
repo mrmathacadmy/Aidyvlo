@@ -1,373 +1,4 @@
-(() => {
-  "use strict";
-
-  const SUPABASE_URL = "https://ffmkdvmoyaostffoqkop.supabase.co";
-  const SUPABASE_KEY = "sb_publishable_3zzeqP3SPsQBtgQrTYzbnQ_1fnLAGIZ";
-  const FUNCTION_NAME = "aidyvlo-ai";
-
-  let db = null;
-  let currentUser = null;
-  let authMode = "login";
-  let busy = false;
-  let activeChatId = null;
-  let chatMessages = [];
-
-  const $ = id => document.getElementById(id);
-  const show = id => $(id)?.classList.remove("hidden");
-  const hide = id => $(id)?.classList.add("hidden");
-  const setText = (id, value) => {
-    if ($(id)) $(id).textContent = String(value ?? "");
-  };
-
-  function showMessage(id, value) {
-    setText(id, value);
-  }
-
-  function friendlyError(error) {
-    const raw = String(error?.message || error || "Unknown error");
-    const lower = raw.toLowerCase();
-
-    if (lower.includes("invalid login credentials"))
-      return "Email ya password galat hai.";
-
-    if (lower.includes("email not confirmed"))
-      return "Email confirm karein, phir login karein.";
-
-    if (lower.includes("user already registered"))
-      return "Account pehle se registered hai. Login karein.";
-
-    if (lower.includes("failed to fetch"))
-      return "Internet connection ya Supabase server check karein.";
-
-    return raw;
-  }
-
-  function setButtonBusy(id, state, busyLabel = "Please wait...") {
-    const button = $(id);
-    if (!button) return;
-
-    if (state) {
-      if (!button.dataset.oldLabel)
-        button.dataset.oldLabel = button.textContent;
-
-      button.disabled = true;
-      button.textContent = busyLabel;
-    } else {
-      button.disabled = false;
-
-      if (button.dataset.oldLabel) {
-        button.textContent = button.dataset.oldLabel;
-        delete button.dataset.oldLabel;
-      }
-    }
-  }
-
-  function setAuthMode(mode) {
-    authMode = mode;
-
-    $("login-tab")?.classList.toggle("active", mode === "login");
-    $("signup-tab")?.classList.toggle("active", mode === "signup");
-    $("name-field")?.classList.toggle("hidden", mode !== "signup");
-
-    setText(
-      "auth-submit",
-      mode === "signup" ? "Create account" : "Login"
-    );
-
-    if ($("password")) {
-      $("password").autocomplete =
-        mode === "signup" ? "new-password" : "current-password";
-    }
-
-    showMessage("auth-message", "");
-  }
-
-  function closeDashboard() {
-    currentUser = null;
-    activeChatId = null;
-    chatMessages = [];
-
-    hide("dashboard");
-    show("auth");
-
-    renderMessages();
-  }
-
-  function openDashboard(user) {
-    if (!user) return;
-
-    currentUser = user;
-
-    hide("auth");
-    show("dashboard");
-
-    const displayName =
-      user.user_metadata?.display_name ||
-      user.email?.split("@")[0] ||
-      "Creator";
-
-    setText("welcome", displayName);
-    setText("user-email", user.email || "");
-    setText("profile-menu", displayName.charAt(0).toUpperCase());
-
-    navigate("chat");
-    loadCredits();
-    loadChatHistory();
-    renderPlatforms();
-    loadProjects();
-  }
-
-  async function initializeApp() {
-    setText("year", new Date().getFullYear());
-
-    if (!window.supabase?.createClient) {
-      showMessage(
-        "auth-message",
-        "Supabase SDK load nahi hui. Internet check karke page refresh karein."
-      );
-      return;
-    }
-
-    try {
-      db = window.supabase.createClient(
-        SUPABASE_URL,
-        SUPABASE_KEY,
-        {
-          auth: {
-            persistSession: true,
-            autoRefreshToken: true,
-            detectSessionInUrl: true
-          }
-        }
-      );
-    } catch (error) {
-      showMessage("auth-message", friendlyError(error));
-      return;
-    }
-
-    $("login-tab")?.addEventListener(
-      "click",
-      () => setAuthMode("login")
-    );
-
-    $("signup-tab")?.addEventListener(
-      "click",
-      () => setAuthMode("signup")
-    );
-
-    $("toggle-password")?.addEventListener("click", () => {
-      const field = $("password");
-      if (!field) return;
-
-      field.type =
-        field.type === "password" ? "text" : "password";
-
-      setText(
-        "toggle-password",
-        field.type === "password" ? "Show" : "Hide"
-      );
-    });
-
-    $("auth-form")?.addEventListener("submit", handleAuth);
-    $("logout")?.addEventListener("click", handleLogout);
-    $("new-chat")?.addEventListener("click", newChat);
-
-    $("menu-toggle")?.addEventListener("click", () =>
-      $("sidebar")?.classList.toggle("open")
-    );
-
-    $("sidebar-close")?.addEventListener("click", () =>
-      $("sidebar")?.classList.remove("open")
-    );
-
-    $("profile-menu")?.addEventListener("click", () =>
-      $("sidebar")?.classList.toggle("open")
-    );
-
-    $("plus-button")?.addEventListener("click", event => {
-      event.stopPropagation();
-      $("plus-menu")?.classList.toggle("hidden");
-    });
-
-    document.querySelectorAll("[data-tool]").forEach(button => {
-      button.addEventListener("click", () => {
-        navigate(button.dataset.tool);
-        hide("plus-menu");
-      });
-    });
-
-    document.querySelectorAll("[data-back-chat]").forEach(button => {
-      button.addEventListener("click", () => navigate("chat"));
-    });
-
-    document.querySelectorAll("[data-suggestion]").forEach(button => {
-      button.addEventListener("click", () => {
-        $("chat-prompt").value = button.dataset.suggestion;
-        $("chat-prompt").focus();
-      });
-    });
-
-    $("chat-btn")?.addEventListener("click", sendChat);
-
-    $("chat-prompt")?.addEventListener("keydown", event => {
-      if (event.key === "Enter" && !event.shiftKey) {
-        event.preventDefault();
-        sendChat();
-      }
-    });
-
-    $("image-btn")?.addEventListener("click", () =>
-      generateMedia("image")
-    );
-
-    $("video-btn")?.addEventListener("click", () =>
-      generateMedia("video")
-    );
-
-    $("audio-btn")?.addEventListener("click", () =>
-      generateMedia("audio")
-    );
-
-    $("coding-btn")?.addEventListener("click", generateCode);
-    $("research-btn")?.addEventListener("click", research);
-
-    $("save-platform")?.addEventListener("click", () =>
-      savePlatform($("platform-name")?.value || "")
-    );
-
-    $("platform-name")?.addEventListener("keydown", event => {
-      if (event.key === "Enter") {
-        savePlatform($("platform-name").value);
-      }
-    });
-
-    $("add-platform-open")?.addEventListener("click", () => {
-      navigate("social");
-      $("sidebar")?.classList.remove("open");
-    });
-
-    $("save-project")?.addEventListener("click", saveProject);
-
-    document.addEventListener("click", event => {
-      const menu = $("plus-menu");
-
-      if (
-        menu &&
-        !menu.contains(event.target) &&
-        event.target !== $("plus-button")
-      ) {
-        hide("plus-menu");
-      }
-    });
-
-    db.auth.onAuthStateChange((event, session) => {
-      if (session?.user) {
-        openDashboard(session.user);
-      } else if (event === "SIGNED_OUT") {
-        closeDashboard();
-      }
-    });
-
-    try {
-      const { data, error } = await db.auth.getSession();
-
-      if (error) throw error;
-
-      if (data.session?.user) {
-        openDashboard(data.session.user);
-      } else {
-        closeDashboard();
-      }
-    } catch (error) {
-      showMessage("auth-message", friendlyError(error));
-    }
-  }
-
-  async function handleAuth(event) {
-    event.preventDefault();
-
-    if (!db || busy) {
-      if (!db) {
-        showMessage(
-          "auth-message",
-          "Supabase abhi load nahi hua. Page refresh karein."
-        );
-      }
-      return;
-    }
-
-    const email = $("email")?.value.trim() || "";
-    const password = $("password")?.value || "";
-    const name = $("name")?.value.trim() || "";
-
-    if (!email || !password) {
-      return showMessage(
-        "auth-message",
-        "Email aur password bharein."
-      );
-    }
-
-    if (password.length < 6) {
-      return showMessage(
-        "auth-message",
-        "Password kam se kam 6 characters ka hona chahiye."
-      );
-    }
-
-    if (authMode === "signup" && !name) {
-      return showMessage(
-        "auth-message",
-        "Apna naam enter karein."
-      );
-    }
-
-    busy = true;
-
-    setButtonBusy("auth-submit", true);
-
-    showMessage(
-      "auth-message",
-      authMode === "signup"
-        ? "Account ban raha hai..."
-        : "Login ho raha hai..."
-    );
-
-    try {
-      let result;
-
-      if (authMode === "signup") {
-        result = await db.auth.signUp({
-          email,
-          password,
-          options: {
-            data: {
-              display_name: name
-            }
-          }
-        });
-      } else {
-        result = await db.auth.signInWithPassword({
-          email,
-          password
-        });
-      }
-
-      if (result.error) throw result.error;
-
-      if (result.data?.session?.user) {
-        openDashboard(result.data.session.user);
-        showMessage("app-message", "Login successful.");
-      } else if (authMode === "signup") {
-        showMessage(
-          "auth-message",
-          "Account create ho gaya. Agar email confirmation maange to inbox check karein."
-        );
-      } else {
-        showMessage(
-          "auth-message",
-          "Login session nahi mili. Dobara try karein."
-        );
-      }
+```javascript
     } catch (error) {
       showMessage("auth-message", friendlyError(error));
     } finally {
@@ -396,23 +27,31 @@
       showMessage("app-message", friendlyError(error));
     }
   }
-
-  function navigate(sectionId) {
+    function navigate(sectionId) {
     const target = $(sectionId);
 
     if (!target) {
-      showMessage(
-        "app-message",
-        "Section nahi mila: " + sectionId
-      );
+      showMessage("app-message", "Section nahi mila: " + sectionId);
       return;
     }
 
     document.querySelectorAll(".tool").forEach(section => {
-      section.classList.toggle(
-        "active",
-        section.id === sectionId
-      );
+      section.classList.toggle("active", section.id === sectionId);
+    });
+  }
+
+  async function callAI(payload) {
+    if (!db || !currentUser) {
+      throw new Error("Please login first.");
+    }
+
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid AI request payload.");
+    }
+
+    if (!globalThis.crypto?.randomUUID) {
+      throw new Error("Secure UUID support nahi mila. HTTPS par website kholein.");
+    }
 
     const requestPayload = {
       ...payload,
@@ -423,30 +62,9 @@
       FUNCTION_NAME,
       { body: requestPayload }
     );
-      
-    }
 
-    const requestPayload = {
-  ...payload,
-  request_id: crypto.randomUUID()
-};
-
-const requestPayload = {
-  ...payload,
-  request_id: crypto.randomUUID()
-};
-
-const requestPayload = {
-  ...payload,
-  request_id: crypto.randomUUID()
-};
-
-const { data, error } = await db.functions.invoke(
-  FUNCTION_NAME,
-  { body: requestPayload }
-);
     if (error) {
-      let detail = error.message;
+      let detail = error.message || "AI request failed.";
 
       try {
         if (error.context) {
@@ -454,6 +72,7 @@ const { data, error } = await db.functions.invoke(
           detail = body.error || body.message || detail;
         }
       } catch (_) {}
+
       throw new Error(detail);
     }
 
@@ -462,9 +81,7 @@ const { data, error } = await db.functions.invoke(
     }
 
     if (data.success === false) {
-      throw new Error(
-        data.error || data.message || "AI request failed."
-      );
+      throw new Error(data.error || data.message || "AI request failed.");
     }
 
     if (data.balance !== undefined) {
@@ -475,7 +92,8 @@ const { data, error } = await db.functions.invoke(
 
     return data;
   }
-    async function loadCredits() {
+
+  async function loadCredits() {
     if (!db || !currentUser) return;
 
     try {
@@ -833,8 +451,7 @@ const { data, error } = await db.functions.invoke(
       setButtonBusy(buttonId, false);
     }
   }
-
-  async function runTextTool(
+    async function runTextTool(
     prompt,
     resultId,
     buttonId,

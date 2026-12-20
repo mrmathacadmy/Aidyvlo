@@ -1,780 +1,633 @@
 
 (() => {
-  "use strict";
+"use strict";
 
-  // ==========================================
-  // AIDYVLO FRONTEND
-  // ==========================================
+const URL = "https://ffmkdvmoyaostffoqkop.supabase.co";
+const KEY = "sb_publishable_3zzeqP3SPsQBtgQrTYzbnQ_1fnLAGIZ";
+const FUNCTION = "aidyvlo-ai";
 
-  const SUPABASE_URL = "https://ffmkdvmoyaostffoqkop.supabase.co";
-  const SUPABASE_KEY = "sb_publishable_3zzeqP3SPsQBtgQrTYzbnQ_1fnLAGIZ";
-  const FUNCTION_NAME = "aidyvlo-ai";
+let db = null;
+let user = null;
+let mode = "login";
+let busy = false;
 
-  const $ = id => document.getElementById(id);
+const $ = id => document.getElementById(id);
+const say = (id, text) => {
+  const el = $(id);
+  if (el) el.textContent = String(text ?? "");
+};
+const show = id => $(id)?.classList.remove("hidden");
+const hide = id => $(id)?.classList.add("hidden");
+const newId = () => crypto.randomUUID
+  ? crypto.randomUUID()
+  : "req-" + Date.now() + Math.random().toString(36).slice(2);
 
-  if (!window.supabase) {
-    alert("Supabase library load nahi hui. Internet connection check karein.");
+function setButton(id, disabled, text) {
+  const b = $(id);
+  if (!b) return;
+  if (disabled) {
+    b.dataset.oldText = b.textContent;
+    b.disabled = true;
+    if (text) b.textContent = text;
+  } else {
+    b.disabled = false;
+    if (b.dataset.oldText) b.textContent = b.dataset.oldText;
+  }
+}
+
+function errorMessage(e) {
+  const m = e?.message || String(e);
+  if (m.toLowerCase().includes("invalid login credentials"))
+    return "Email ya password galat hai.";
+  if (m.toLowerCase().includes("email not confirmed"))
+    return "Email confirmation pending hai. Inbox check karein.";
+  if (m.toLowerCase().includes("user already registered"))
+    return "Account pehle se bana hai. Login karein.";
+  return m;
+}
+
+// Static interface controls work even if Supabase is unavailable.
+function navigate(name) {
+  document.querySelectorAll(".tool").forEach(el => {
+    el.classList.toggle("active", el.id === name);
+  });
+  document.querySelectorAll("[data-tab]").forEach(el => {
+    el.classList.toggle("active", el.dataset.tab === name);
+  });
+  say("app-message", "");
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  $("year").textContent = new Date().getFullYear();
+
+  $("toggle-password").addEventListener("click", () => {
+    const p = $("password");
+    p.type = p.type === "password" ? "text" : "password";
+    $("toggle-password").textContent =
+      p.type === "password" ? "Show" : "Hide";
+  });
+
+  $("login-tab").addEventListener("click", () => setMode("login"));
+  $("signup-tab").addEventListener("click", () => setMode("signup"));
+
+  document.querySelectorAll("[data-tab]").forEach(b =>
+    b.addEventListener("click", () => navigate(b.dataset.tab))
+  );
+
+  document.querySelectorAll("[data-go]").forEach(b =>
+    b.addEventListener("click", () => navigate(b.dataset.go))
+  );
+
+  document.querySelectorAll(".social-btn").forEach(b =>
+    b.addEventListener("click", () => {
+      say("social-result",
+        b.dataset.platform +
+        " connection abhi configured nahi hai. Official OAuth app aur secure backend setup required hai. Password yahan enter na karein.");
+    })
+  );
+
+  // If SDK did not load, the static controls still work.
+  if (!window.supabase?.createClient) {
+    say("auth-message",
+      "Supabase library load nahi hui. Internet/CDN connection check karein. Show/Hide aur navigation phir bhi kaam karne chahiye.");
     return;
   }
 
-  const db = window.supabase.createClient(
-    SUPABASE_URL,
-    SUPABASE_KEY,
-    {
+  try {
+    db = window.supabase.createClient(URL, KEY, {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true
       }
-    }
-  );
-
-  let currentUser = null;
-  let authMode = "login";
-  let busy = false;
-  let activeVideoTask = null;
-  let audioObjectUrl = null;
-  let imageObjectUrl = null;
-
-  // ==========================================
-  // HELPERS
-  // ==========================================
-
-  function message(id, text, good = false) {
-    const el = $(id);
-    if (!el) return;
-
-    el.textContent = text || "";
-    el.style.color = good ? "#16c784" : "#ff7777";
+    });
+  } catch (e) {
+    say("auth-message", "Supabase setup error: " + errorMessage(e));
+    return;
   }
 
-  function newId() {
-    return crypto.randomUUID
-      ? crypto.randomUUID()
-      : "req-" + Date.now() + "-" + Math.random().toString(36).slice(2);
-  }
+  $("auth-form").addEventListener("submit", authenticate);
+  $("logout").addEventListener("click", logout);
 
-  function safeText(value) {
-    return String(value ?? "");
-  }
-
-  function showResult(id, text) {
-    const el = $(id);
-    if (!el) return;
-
-    el.classList.remove("hidden");
-    el.textContent = text;
-  }
-
-  function setBusy(buttonId, value, text) {
-    const button = $(buttonId);
-    if (!button) return;
-
-    button.disabled = value;
-
-    if (text) {
-      if (value) {
-        button.dataset.oldText = button.textContent;
-        button.textContent = text;
-      } else {
-        button.textContent = button.dataset.oldText || button.textContent;
-      }
-    }
-  }
-
-  function errorText(error) {
-    const text = error?.message || String(error || "Unknown error");
-    const lower = text.toLowerCase();
-
-    if (lower.includes("invalid login credentials")) {
-      return "Email ya password galat hai.";
-    }
-
-    if (lower.includes("email not confirmed")) {
-      return "Email confirmation pending hai. Apna inbox check karein.";
-    }
-
-    if (lower.includes("user already registered")) {
-      return "Is email se account pehle se bana hua hai. Login karein.";
-    }
-
-    return text;
-  }
-
-  function getNestedValue(obj, keys) {
-    for (const key of keys) {
-      const value = obj?.[key];
-      if (value !== undefined && value !== null && value !== "") {
-        return value;
-      }
-    }
-    return null;
-  }
-
-  // ==========================================
-  // AUTHENTICATION
-  // ==========================================
-
-  function showAuth() {
-    currentUser = null;
-    $("auth-view")?.classList.remove("hidden");
-    $("app-view")?.classList.add("hidden");
-    $("top-user")?.classList.add("hidden");
-  }
-
-  function showDashboard(user) {
-    if (!user) return;
-
-    currentUser = user;
-
-    $("auth-view")?.classList.add("hidden");
-    $("app-view")?.classList.remove("hidden");
-    $("top-user")?.classList.remove("hidden");
-
-    const email = user.email || "";
-    const meta = user.user_metadata || {};
-
-    if ($("top-email")) $("top-email").textContent = email;
-
-    if ($("welcome-name")) {
-      $("welcome-name").textContent =
-        meta.display_name ||
-        meta.full_name ||
-        email.split("@")[0] ||
-        "Creator";
-    }
-
-    loadCredits();
-    loadProjects();
-  }
-
-  function changeAuthMode(mode) {
-    authMode = mode;
-
-    $("login-tab")?.classList.toggle("active", mode === "login");
-    $("signup-tab")?.classList.toggle("active", mode === "signup");
-
-    $("name-wrap")?.classList.toggle("hidden", mode !== "signup");
-
-    if ($("auth-submit")) {
-      $("auth-submit").textContent =
-        mode === "signup" ? "Create account" : "Log in";
-    }
-
-    message("auth-message", "");
-  }
-
-  $("login-tab")?.addEventListener("click", () => changeAuthMode("login"));
-  $("signup-tab")?.addEventListener("click", () => changeAuthMode("signup"));
-
-  $("password-toggle")?.addEventListener("click", () => {
-    const input = $("password");
-    const button = $("password-toggle");
-
-    if (!input || !button) return;
-
-    const visible = input.type === "password";
-    input.type = visible ? "text" : "password";
-    button.textContent = visible ? "Hide" : "Show";
-    button.setAttribute("aria-pressed", String(visible));
-  });
-
-  $("auth-form")?.addEventListener("submit", async event => {
-    event.preventDefault();
-
-    if (busy) return;
-
-    const email = $("email").value.trim();
-    const password = $("password").value;
-    const name = $("display-name")?.value.trim() || "";
-
-    if (!email || !password) {
-      message("auth-message", "Email aur password bharein.");
-      return;
-    }
-
-    if (password.length < 6) {
-      message("auth-message", "Password kam se kam 6 characters ka hona chahiye.");
-      return;
-    }
-
-    busy = true;
-    setBusy("auth-submit", true, "Please wait...");
-    message("auth-message", "");
-
-    try {
-      let result;
-
-      if (authMode === "signup") {
-        result = await db.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { display_name: name }
-          }
-        });
-      } else {
-        result = await db.auth.signInWithPassword({
-          email,
-          password
-        });
-      }
-
-      if (result.error) throw result.error;
-
-      if (result.data.session && result.data.user) {
-        showDashboard(result.data.user);
-        message(
-          "auth-message",
-          authMode === "signup" ? "Account created!" : "Login successful!",
-          true
-        );
-      } else if (authMode === "signup") {
-        message(
-          "auth-message",
-          "Account created. Email confirmation required ho sakta hai.",
-          true
-        );
-      } else {
-        message("auth-message", "Login session nahi mili. Dobara try karein.");
-      }
-
-    } catch (error) {
-      console.error(error);
-      message("auth-message", errorText(error));
-
-    } finally {
-      busy = false;
-      setBusy("auth-submit", false);
-
-      if ($("auth-submit")) {
-        $("auth-submit").textContent =
-          authMode === "signup" ? "Create account" : "Log in";
-      }
-    }
-  });
-
-  $("logout-btn")?.addEventListener("click", async () => {
-    try {
-      const { error } = await db.auth.signOut();
-      if (error) throw error;
-      showAuth();
-      message("auth-message", "Logged out successfully.", true);
-    } catch (error) {
-      message("app-message", "Logout error: " + error.message);
-    }
-  });
+  $("chat-btn").addEventListener("click", chat);
+  $("coding-btn").addEventListener("click", coding);
+  $("research-btn").addEventListener("click", research);
+  $("image-btn").addEventListener("click", image);
+  $("video-btn").addEventListener("click", video);
+  $("audio-btn").addEventListener("click", audio);
+  $("save-project").addEventListener("click", saveProject);
 
   db.auth.onAuthStateChange((event, session) => {
-    if (event === "INITIAL_SESSION") {
-      if (session?.user) showDashboard(session.user);
-      else showAuth();
-    } else if (event === "SIGNED_IN" && session?.user) {
-      showDashboard(session.user);
-    } else if (event === "SIGNED_OUT") {
-      showAuth();
-    }
+    if (session?.user) dashboard(session.user);
+    else if (event === "SIGNED_OUT") loggedOut();
   });
 
-  async function initialize() {
-    try {
-      const { data, error } = await db.auth.getSession();
-      if (error) throw error;
+  initialize();
+});
 
-      if (data.session?.user) showDashboard(data.session.user);
-      else showAuth();
+function setMode(next) {
+  mode = next;
+  $("login-tab").classList.toggle("active", mode === "login");
+  $("signup-tab").classList.toggle("active", mode === "signup");
+  $("name-field").classList.toggle("hidden", mode !== "signup");
+  $("auth-submit").textContent =
+    mode === "signup" ? "Create account" : "Login";
+  say("auth-message", "");
+}
 
-    } catch (error) {
-      console.error("Initialization:", error);
-      showAuth();
-      message("auth-message", errorText(error));
-    }
+async function initialize() {
+  try {
+    const { data, error } = await db.auth.getSession();
+    if (error) throw error;
+    if (data.session?.user) dashboard(data.session.user);
+  } catch (e) {
+    say("auth-message", "Session error: " + errorMessage(e));
+  }
+}
 
-    if ($("year")) {
-      $("year").textContent = new Date().getFullYear();
-    }
+async function authenticate(event) {
+  event.preventDefault();
+  if (busy) return;
+
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  const name = $("name").value.trim();
+
+  if (!email || password.length < 6) {
+    say("auth-message", "Valid email aur kam se kam 6 character password dein.");
+    return;
   }
 
-  // ==========================================
-  // NAVIGATION
-  // ==========================================
+  busy = true;
+  setButton("auth-submit", true, "Please wait...");
 
-  function openTool(name) {
-    document.querySelectorAll(".studio-panel").forEach(panel => {
-      panel.classList.toggle("active", panel.id === name + "-tool");
-    });
+  try {
+    let result;
 
-    document.querySelectorAll(".tool-tab").forEach(tab => {
-      tab.classList.toggle("active", tab.dataset.tool === name);
-    });
-
-    message("app-message", "");
-
-    if (name === "projects") loadProjects();
-  }
-
-  document.querySelectorAll(".tool-tab").forEach(tab => {
-    tab.addEventListener("click", () => openTool(tab.dataset.tool));
-  });
-
-  document.querySelectorAll("[data-open-tool]").forEach(button => {
-    button.addEventListener("click", () => {
-      openTool(button.dataset.openTool);
-    });
-  });
-
-  // ==========================================
-  // SUPABASE EDGE FUNCTION
-  // ==========================================
-
-  async function callAI(body) {
-    if (!currentUser) {
-      throw new Error("Please login first.");
-    }
-
-    const { data: sessionData, error: sessionError } =
-      await db.auth.getSession();
-
-    if (sessionError) throw sessionError;
-
-    const token = sessionData.session?.access_token;
-
-    if (!token) {
-      throw new Error("Login session expire ho gayi. Dobara login karein.");
-    }
-
-    const { data, error } = await db.functions.invoke(
-      FUNCTION_NAME,
-      {
-        body: {
-          ...body,
-          request_id: body.request_id || newId()
-        },
-        headers: {
-          Authorization: "Bearer " + token
-        }
-      }
-    );
-
-    if (error) {
-      let details = error.message || "Edge Function request failed";
-
-      if (error.context) {
-        try {
-          const response = await error.context.json();
-          details = response.error || response.message || details;
-        } catch (_) {}
-      }
-
-      throw new Error(details);
-    }
-
-    if (!data) throw new Error("Server se empty response mila.");
-
-    if (data.success === false) {
-      throw new Error(data.error || data.message || "Generation failed.");
-    }
-
-    if (data.balance !== undefined && $("credit-balance")) {
-      $("credit-balance").textContent = String(data.balance);
-    } else {
-      loadCredits();
-    }
-
-    return data;
-  }
-
-  // ==========================================
-  // CREDITS
-  // ==========================================
-
-  async function loadCredits() {
-    if (!currentUser) return;
-
-    try {
-      const { data, error } = await db
-        .from("aidyvlo_credit_wallets")
-        .select("balance")
-        .eq("user_id", currentUser.id)
-        .maybeSingle();
-
-      if (error) throw error;
-
-      if ($("credit-balance")) {
-        $("credit-balance").textContent =
-          data ? String(data.balance) : "0";
-      }
-    } catch (error) {
-      console.error("Credit load:", error);
-    }
-  }
-
-  // ==========================================
-  // CHAT
-  // ==========================================
-
-  async function runTextTool(action, prompt, resultId, buttonId) {
-    if (!prompt.trim()) {
-      message("app-message", "Pehle prompt likhein.");
-      return;
-    }
-
-    setBusy(buttonId, true, "Working...");
-    showResult(resultId, "Aidyvlo is working...");
-
-    try {
-      const data = await callAI({
-        action: "chat",
-        prompt
+    if (mode === "signup") {
+      result = await db.auth.signUp({
+        email,
+        password,
+        options: { data: { display_name: name } }
       });
-
-      const answer =
-        data.result ??
-        data.text ??
-        data.output ??
-        data.content ??
-        data.choices?.[0]?.message?.content ??
-        JSON.stringify(data, null, 2);
-
-      showResult(resultId, safeText(answer));
-      message("app-message", "Completed successfully.", true);
-
-    } catch (error) {
-      console.error(error);
-      showResult(resultId, "Error: " + error.message);
-      message("app-message", error.message);
-
-    } finally {
-      setBusy(buttonId, false);
+    } else {
+      result = await db.auth.signInWithPassword({ email, password });
     }
+
+    if (result.error) throw result.error;
+
+    if (result.data.session && result.data.user) {
+      dashboard(result.data.user);
+      say("auth-message", "Login successful.");
+    } else if (mode === "signup") {
+      say("auth-message",
+        "Account created. Email confirmation required ho sakta hai. Inbox check karein, phir login karein.");
+    } else {
+      say("auth-message", "Session nahi mili. Dobara login karein.");
+    }
+  } catch (e) {
+    say("auth-message", errorMessage(e));
+  } finally {
+    busy = false;
+    setButton("auth-submit", false);
+    $("auth-submit").textContent =
+      mode === "signup" ? "Create account" : "Login";
+  }
+}
+
+function dashboard(u) {
+  user = u;
+  hide("auth");
+  show("dashboard");
+  show("user-area");
+  say("user-email", u.email || "");
+  say("welcome",
+    u.user_metadata?.display_name ||
+    u.email?.split("@")[0] || "Creator");
+  loadCredits();
+  loadProjects();
+}
+
+function loggedOut() {
+  user = null;
+  hide("dashboard");
+  hide("user-area");
+  show("auth");
+}
+
+async function logout() {
+  try {
+    const { error } = await db.auth.signOut();
+    if (error) throw error;
+    loggedOut();
+    say("auth-message", "You are logged out.");
+  } catch (e) {
+    say("app-message", errorMessage(e));
+  }
+}
+
+async function invoke(body) {
+  if (!db || !user) throw new Error("Please login first.");
+
+  const { data: session, error: sessionError } =
+    await db.auth.getSession();
+  if (sessionError) throw sessionError;
+
+  if (!session.session?.access_token)
+    throw new Error("Login session expire ho gayi. Dobara login karein.");
+
+  const { data, error } = await db.functions.invoke(FUNCTION, {
+    body: { ...body, request_id: body.request_id || newId() }
+  });
+
+  if (error) {
+    let detail = error.message || "Function request failed";
+    try {
+      if (error.context) {
+        const response = await error.context.json();
+        detail = response.error || response.message || detail;
+      }
+    } catch (_) {}
+    throw new Error(detail);
   }
 
-  $("chat-generate")?.addEventListener("click", () => {
-    runTextTool(
-      "chat",
-      $("chat-prompt").value,
-      "chat-result",
-      "chat-generate"
-    );
-  });
+  if (!data) throw new Error("Server se empty response mila.");
+  if (data.success === false)
+    throw new Error(data.error || data.message || "Request failed.");
 
-  $("coding-generate")?.addEventListener("click", () => {
-    const prompt = $("coding-prompt").value;
+  if (data.balance !== undefined) say("credits", data.balance);
+  else loadCredits();
 
-    runTextTool(
-      "coding",
-      "You are a careful software development assistant. Help with code, debugging, architecture and implementation. Provide complete code when requested.\n\nUser request:\n" + prompt,
-      "coding-result",
-      "coding-generate"
-    );
-  });
+  return data;
+}
 
-  $("research-generate")?.addEventListener("click", () => {
-    const prompt = $("research-prompt").value;
+async function loadCredits() {
+  if (!user) return;
+  try {
+    const { data, error } = await db
+      .from("aidyvlo_credit_wallets")
+      .select("balance")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (error) throw error;
+    say("credits", data ? data.balance : "—");
+  } catch (e) {
+    console.warn("Credits:", e.message);
+  }
+}
 
-    runTextTool(
-      "research",
-      "Act as a research assistant. Give a structured explanation, distinguish verified facts from uncertainty, and do not invent sources. You do not have live web browsing in this request.\n\nResearch request:\n" + prompt,
-      "research-result",
-      "research-generate"
-    );
-  });
+async function runText(prompt, resultId, buttonId, instruction = "") {
+  if (!prompt.trim()) {
+    say("app-message", "Pehle prompt likhein.");
+    return;
+  }
 
-  // ==========================================
-  // IMAGE GENERATION
-  // ==========================================
+  setButton(buttonId, true, "Working...");
+  show(resultId);
+  say(resultId, "Aidyvlo is working...");
 
-  function findMediaUrl(value, type, depth = 0) {
-    if (depth > 12 || value == null) return null;
+  try {
+    const data = await invoke({
+      action: "chat",
+      prompt: instruction + prompt
+    });
 
-    if (typeof value === "string") {
-      const s = value.trim();
+    const answer =
+      data.result ?? data.text ?? data.output ??
+      data.content ?? data.choices?.[0]?.message?.content ??
+      JSON.stringify(data, null, 2);
 
-      if (type === "image" &&
-          (/^https?:\/\//i.test(s) || /^data:image\//i.test(s))) {
-        return s;
-      }
+    say(resultId, answer);
+    say("app-message", "Completed successfully.");
+  } catch (e) {
+    say(resultId, "Error: " + errorMessage(e));
+    say("app-message", errorMessage(e));
+  } finally {
+    setButton(buttonId, false);
+  }
+}
 
-      if (type === "video" &&
-          (/^https?:\/\//i.test(s) || /^data:video\//i.test(s))) {
-        return s;
-      }
+function chat() {
+  runText($("chat-prompt").value, "chat-result", "chat-btn");
+}
+function coding() {
+  runText($("coding-prompt").value, "coding-result", "coding-btn",
+    "Act as a careful software coding assistant. Explain code and provide complete code when requested.\n\n");
+}
+function research() {
+  runText($("research-prompt").value, "research-result", "research-btn",
+    "Act as a research assistant. Give structured explanations and clearly state uncertainty. Do not invent sources. No live browsing is available.\n\n");
+}
 
-      if (type === "audio" &&
-          (/^https?:\/\//i.test(s) || /^data:audio\//i.test(s))) {
-        return s;
-      }
+function findUrl(obj, type, depth = 0) {
+  if (depth > 10 || obj == null) return null;
 
-      return null;
-    }
-
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        const found = findMediaUrl(item, type, depth + 1);
-        if (found) return found;
-      }
-      return null;
-    }
-
-    if (typeof value === "object") {
-      const keys = [
-        "url", "image_url", "video_url", "audio_url",
-        "result_url", "result", "output", "data",
-        "content", "images", "videos", "audio",
-        "choices", "message", "parts", "candidates"
-      ];
-
-      for (const key of keys) {
-        if (value[key] !== undefined) {
-          const found = findMediaUrl(value[key], type, depth + 1);
-          if (found) return found;
-        }
-      }
-    }
-
+  if (typeof obj === "string") {
+    if (type === "image" &&
+      (/^https?:\/\//i.test(obj) || /^data:image\//i.test(obj))) return obj;
+    if (type === "video" &&
+      (/^https?:\/\//i.test(obj) || /^data:video\//i.test(obj))) return obj;
+    if (type === "audio" &&
+      (/^https?:\/\//i.test(obj) || /^data:audio\//i.test(obj))) return obj;
     return null;
   }
 
-  $("image-generate")?.addEventListener("click", async () => {
-    const prompt = $("image-prompt").value.trim();
+  if (Array.isArray(obj)) {
+    for (const item of obj) {
+      const found = findUrl(item, type, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
 
-    if (!prompt) {
-      message("app-message", "Image prompt likhein.");
+  if (typeof obj === "object") {
+    for (const key of [
+      "url", "image_url", "video_url", "audio_url", "result_url",
+      "result", "output", "data", "content", "images", "videos",
+      "choices", "message", "parts", "candidates"
+    ]) {
+      if (obj[key] !== undefined) {
+        const found = findUrl(obj[key], type, depth + 1);
+        if (found) return found;
+      }
+    }
+  }
+  return null;
+}
+
+async function image() {
+  const prompt = $("image-prompt").value.trim();
+  if (!prompt) return say("app-message", "Image prompt likhein.");
+
+  setButton("image-btn", true, "Generating...");
+  show("image-result");
+  say("image-result", "Generating image...");
+
+  try {
+    const data = await invoke({ action: "image", prompt });
+    const url = data.image_url || data.url || findUrl(data, "image");
+    const box = $("image-result");
+    box.replaceChildren();
+
+    if (!url) {
+      box.textContent = "Image URL response mein nahi mila. Function logs check karein.";
+      console.log("Image response", data);
       return;
     }
 
-    setBusy("image-generate", true, "Generating image...");
-    showResult("image-result", "Creating your image...");
+    const img = document.createElement("img");
+    img.src = url;
+    img.alt = "Generated image";
+    box.appendChild(img);
 
-    try {
-      const data = await callAI({
-        action: "image",
-        prompt
-      });
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "aidyvlo-image.png";
+    link.textContent = "Download image";
+    box.appendChild(link);
+    say("app-message", "Image generated.");
+  } catch (e) {
+    say("image-result", "Image error: " + errorMessage(e));
+  } finally {
+    setButton("image-btn", false);
+  }
+}
 
-      const url =
-        data.image_url ||
-        data.url ||
-        findMediaUrl(data, "image");
+function taskId(data) {
+  return data.task_id || data.taskId || data.id ||
+    data.task?.id || data.data?.id || data.data?.task_id || null;
+}
 
-      const box = $("image-result");
-      box.replaceChildren();
-      box.classList.remove("hidden");
+async function video() {
+  const prompt = $("video-prompt").value.trim();
+  if (!prompt) return say("app-message", "Video prompt likhein.");
 
-      if (!url) {
-        box.textContent = "Image URL response mein nahi mila. Supabase Function Logs check karein.";
-        console.log("Image response:", data);
-        return;
-      }
+  setButton("video-btn", true, "Starting...");
+  show("video-result");
+  say("video-result", "Submitting video request...");
 
-      const img = document.createElement("img");
-      img.src = url;
-      img.alt = "Aidyvlo generated image";
-      box.appendChild(img);
+  try {
+    const data = await invoke({
+      action: "video",
+      prompt,
+      duration: Number($("video-duration").value),
+      ratio: $("video-ratio").value,
+      resolution: $("video-resolution").value
+    });
 
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "aidyvlo-image.png";
-      link.textContent = "Download image";
-      link.className = "studio-button";
-      link.style.display = "inline-block";
-      link.style.marginTop = "12px";
-      box.appendChild(link);
+    const box = $("video-result");
+    const url = data.video_url || data.result_url || findUrl(data, "video");
 
-      message("app-message", "Image generated.", true);
-
-    } catch (error) {
-      showResult("image-result", "Image error: " + error.message);
-      message("app-message", error.message);
-
-    } finally {
-      setBusy("image-generate", false);
+    if (url) {
+      renderVideo(box, url);
+      return;
     }
-  });
 
-  // ==========================================
-  // VIDEO GENERATION + POLLING
-  // ==========================================
+    const id = taskId(data);
+    if (!id) {
+      box.textContent = "Task ID response mein nahi mila. Function response check karein.";
+      console.log("Video response", data);
+      return;
+    }
 
-  function getTaskId(data) {
-    return (
-      data.task_id ||
-      data.taskId ||
-      data.id ||
-      data.task?.id ||
-      data.data?.id ||
-      data.data?.task_id ||
-      null
-    );
-  }
+    box.textContent = "Video processing started. Please wait...";
 
-  function getVideoUrl(data) {
-    return (
-      data.video_url ||
-      data.result_url ||
-      data.url ||
-      findMediaUrl(data, "video")
-    );
-  }
+    for (let i = 0; i < 90; i++) {
+      await new Promise(resolve => setTimeout(resolve, 5000));
 
-  function sleep(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
-  }
-
-  async function pollVideo(taskId, resultBox) {
-    activeVideoTask = taskId;
-
-    for (let attempt = 0; attempt < 90; attempt++) {
-      await sleep(5000);
-
-      if (activeVideoTask !== taskId) return;
-
-      const data = await callAI({
+      const statusData = await invoke({
         action: "video_status",
-        task_id: taskId
+        task_id: id
       });
 
-      const url = getVideoUrl(data);
-      const status = String(
-        data.status ||
-        data.data?.status ||
-        data.task?.status ||
-        ""
-      ).toLowerCase();
+      const videoUrl = statusData.video_url ||
+        statusData.result_url || findUrl(statusData, "video");
 
-      if (url) {
-        resultBox.replaceChildren();
-
-        const video = document.createElement("video");
-        video.src = url;
-        video.controls = true;
-        video.playsInline = true;
-        resultBox.appendChild(video);
-
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "aidyvlo-video.mp4";
-        link.textContent = "Download video";
-        link.className = "studio-button";
-        link.style.display = "inline-block";
-        link.style.marginTop = "12px";
-        resultBox.appendChild(link);
-
-        message("app-message", "Video generation completed.", true);
-        activeVideoTask = null;
-        return;
-      }
-
-      if (
-        status === "failed" ||
-        status === "error" ||
-        status === "cancelled"
-      ) {
-        throw new Error(
-          data.error || data.message || "Video generation failed."
-        );
-      }
-
-      resultBox.textContent =
-        "Video is processing... Status: " +
-        (status || "working") +
-        " (" + (attempt + 1) + "/90)";
-    }
-
-    throw new Error(
-      "Video abhi complete nahi hua. My Projects ya dobara status check karna hoga."
-    );
-  }
-
-  $("video-generate")?.addEventListener("click", async () => {
-    const prompt = $("video-prompt").value.trim();
-
-    if (!prompt) {
-      message("app-message", "Video prompt likhein.");
-      return;
-    }
-
-    setBusy("video-generate", true, "Starting video...");
-    showResult("video-result", "Submitting video generation request...");
-
-    try {
-      const data = await callAI({
-        action: "video",
-        prompt,
-        duration: Number($("video-duration").value),
-        ratio: $("video-ratio").value,
-        resolution: $("video-resolution").value
-      });
-
-      const taskId = getTaskId(data);
-      const videoUrl = getVideoUrl(data);
-
-      const box = $("video-result");
-      box.classList.remove("hidden");
+      const status = String(statusData.status ||
+        statusData.data?.status || "").toLowerCase();
 
       if (videoUrl) {
-        box.replaceChildren();
-
-        const video = document.createElement("video");
-        video.src = videoUrl;
-        video.controls = true;
-        video.playsInline = true;
-        box.appendChild(video);
-
-      } else if (taskId) {
-        box.textContent = "Video task created. Waiting for the video...";
-
-        // Polling uses the task ID returned by the Edge Function.
-        await pollVideo(taskId, box);
-
-      } else {
-        box.textContent =
-          "Video request accepted, lekin task ID response mein nahi mila. Function response check karein.";
-
-        console.log("Video create response:", data);
+        renderVideo(box, videoUrl);
+        say("app-message", "Video ready.");
+        return;
       }
 
-    } catch (error) {
-      console.error("Video generation:", error);
-      showResult("video-result", "Video error: " + error.message);
-      message("app-message", error.message);
+      if (["failed", "error", "cancelled"].includes(status)) {
+        throw new Error(statusData.error || "Video generation failed.");
+      }
 
-    } finally {
-      setBusy("video-generate", false);
-    }
-  });
-
-  // ==========================================
-  // AUDIO GENERATION
-  // ==========================================
-
-  function decodeBase64Audio(base64, mime = "audio/mpeg") {
-    const clean = String(base64).replace(/^data:audio\/[^;]+;base64,/, "");
-    const binary = atob(clean);
-    const bytes = new Uint8Array(binary.length);
-
-    for (let i = 0; i < binary.length; i++) {
-      bytes[i] = binary.charCodeAt(i);
+      box.textContent = "Video processing: " + (status || "working") +
+        " — " + (i + 1) + "/90";
     }
 
-    return new Blob([bytes], { type: mime });
+    box.textContent = "Video abhi ready nahi hua. Baad mein dobara status check karein.";
+  } catch (e) {
+    say("video-result", "Video error: " + errorMessage(e));
+  } finally {
+    setButton("video-btn", false);
   }
+}
 
-  function findBase64Audio(data) {
-    const keys = [
-      "audio_base64",
-      "audio_data",
-      "audio",
-      "base64",
-      "audioContent",
-      "audio_content"
-    ];
+function renderVideo(box, url) {
+  box.replaceChildren();
+  const v = document.createElement("video");
+  v.src = url;
+  v.controls = true;
+  v.playsInline = true;
+  box.appendChild(v);
 
-    for (const key of keys) {
-      if (typeof data?.[key] === "string" && data[key].length > 100) {
-        return data[key];
-      }
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "aidyvlo-video.mp4";
+  a.textContent = "Download video";
+  box.appendChild(a);
+}
+
+function extractAudioBase64(data) {
+  for (const key of ["audio_base64", "audio_data", "base64", "audioContent"]) {
+    if (typeof data?.[key] === "string" && data[key].length > 100)
+      return data[key];
+  }
+  if (data?.result && typeof data.result === "object")
+    return extractAudioBase64(data.result);
+  if (data?.data && typeof data.data === "object")
+    return extractAudioBase64(data.data);
+  return null;
+}
+
+async function audio() {
+  const prompt = $("audio-prompt").value.trim();
+  if (!prompt) return say("app-message", "Audio text likhein.");
+
+  setButton("audio-btn", true, "Generating...");
+  show("audio-result");
+  say("audio-result", "Creating audio...");
+
+  try {
+    const data = await invoke({
+      action: "audio",
+      prompt,
+      speaker: $("audio-speaker").value,
+      target_language_code: $("audio-language").value
+    });
+
+    const url = data.audio_url || findUrl(data, "audio");
+    const base64 = extractAudioBase64(data);
+    let source = url;
+
+    if (!source && base64) {
+      const clean = base64.replace(/^data:audio\/[^;]+;base64,/, "");
+      const binary = atob(clean);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++)
+        bytes[i] = binary.charCodeAt(i);
+      source = URL.createObjectURL(
+        new Blob([bytes], { type: data.mime_type || "audio/mpeg" })
+      );
     }
 
-    if (data?.result && typeof data.result === "object") {
-      return findBase64Audi
+    const box = $("audio-result");
+    box.replaceChildren();
+
+    if (!source) {
+      box.textContent = "Audio data response mein nahi mila.";
+      console.log("Audio response", data);
+      return;
+    }
+
+    const player = document.createElement("audio");
+    player.controls = true;
+    player.src = source;
+    box.appendChild(player);
+
+    const link = document.createElement("a");
+    link.href = source;
+    link.download = "aidyvlo-audio.mp3";
+    link.textContent = "Download audio";
+    box.appendChild(link);
+
+  } catch (e) {
+    say("audio-result", "Audio error: " + errorMessage(e));
+  } finally {
+    setButton("audio-btn", false);
+  }
+}
+
+async function saveProject() {
+  if (!user) return say("app-message", "Login first.");
+
+  const name = $("project-name").value.trim();
+  const content = $("project-content").value.trim();
+
+  if (!name || !content)
+    return say("app-message", "Project name aur content bharein.");
+
+  setButton("save-project", true, "Saving...");
+
+  try {
+    const { error } = await db.from("aidyvlo_projects").insert({
+      user_id: user.id,
+      project_name: name,
+      project_type: "general",
+      content: { text: content }
+    });
+    if (error) throw error;
+
+    say("app-message", "Project saved.");
+    $("project-name").value = "";
+    $("project-content").value = "";
+    await loadProjects();
+  } catch (e) {
+    say("app-message", "Project save error: " + errorMessage(e));
+  } finally {
+    setButton("save-project", false);
+  }
+}
+
+async function loadProjects() {
+  if (!user || !db) return;
+
+  try {
+    const { data, error } = await db
+      .from("aidyvlo_projects")
+      .select("id,project_name,project_type,content,created_at")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(50);
+
+    if (error) throw error;
+
+    const box = $("project-list");
+    box.replaceChildren();
+
+    if (!data?.length) {
+      box.textContent = "Abhi koi saved project nahi hai.";
+      return;
+    }
+
+    data.forEach(p => {
+      const item = document.createElement("div");
+      item.className = "card";
+
+      const title = document.createElement("strong");
+      title.textContent = p.project_name || "Untitled";
+
+      const open = document.createElement("button");
+      open.textContent = "Open";
+      open.type = "button";
+      open.addEventListener("click", () => {
+        $("project-name").value = p.project_name || "";
+        $("project-content").value =
+          typeof p.content === "string" ? p.content :
+          (p.content?.text || JSON.stringify(p.content || {}, null, 2));
+      });
+
+      item.append(title, open);
+      box.appendChild(item);
+    });
+  } catch (e) {
+    say("project-list", "Projects load error: " + errorMessage(e));
+  }
+}
+
+})();

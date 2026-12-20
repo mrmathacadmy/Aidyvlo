@@ -2,116 +2,141 @@
 (() => {
   "use strict";
 
-  // ===== SUPABASE CONFIGURATION =====
-  const SUPABASE_URL = "https://ffmkdvmoyaostffoqkop.supabase.co";
-  const SUPABASE_KEY = "sb_publishable_3zzeqP3SPsQBtgQrTYzbnQ_1fnLAGIZ";
-  const FUNCTION = "aidyvlo-ai";
+  // =====================================
+  // AIDYVLO CONFIG
+  // =====================================
+
+  const SUPABASE_URL =
+    "https://ffmkdvmoyaostffoqkop.supabase.co";
+
+  const SUPABASE_KEY =
+    "sb_publishable_3zzeqP3SPsQBtgQrTYzbnQ_1fnLAGIZ";
+
+  const FUNCTION_NAME = "aidyvlo-ai";
 
   let db = null;
-  let user = null;
-  let mode = "login";
+  let currentUser = null;
+  let authMode = "login";
   let busy = false;
+  let authReady = false;
 
-  // Chat history state
   let activeChatId = null;
   let chatMessages = [];
 
   const $ = id => document.getElementById(id);
 
-  const say = (id, value) => {
+  const show = id => {
+    const el = $(id);
+    if (el) el.classList.remove("hidden");
+  };
+
+  const hide = id => {
+    const el = $(id);
+    if (el) el.classList.add("hidden");
+  };
+
+  const message = (id, value) => {
     const el = $(id);
     if (el) el.textContent = String(value ?? "");
   };
 
-  const show = id => $(id)?.classList.remove("hidden");
-  const hide = id => $(id)?.classList.add("hidden");
+  function errorText(error) {
+    const text = String(error?.message || error || "Unknown error");
 
-  const newId = () => crypto.randomUUID
-    ? crypto.randomUUID()
-    : "req-" + Date.now() + Math.random().toString(36).slice(2);
-
-  function errorMessage(e) {
-    const m = e?.message || String(e);
-
-    if (m.toLowerCase().includes("invalid login credentials"))
+    if (text.toLowerCase().includes("invalid login credentials"))
       return "Email ya password galat hai.";
 
-    if (m.toLowerCase().includes("email not confirmed"))
-      return "Email confirmation pending hai. Inbox check karein.";
+    if (text.toLowerCase().includes("email not confirmed"))
+      return "Email confirm karein, phir login karein.";
 
-    if (m.toLowerCase().includes("user already registered"))
-      return "Account pehle se bana hai. Login karein.";
+    if (text.toLowerCase().includes("user already registered"))
+      return "Account pehle se registered hai.";
 
-    return m;
+    return text;
   }
 
-  function setButton(id, disabled, text) {
+  function setBusyButton(id, busyState, label) {
     const button = $(id);
     if (!button) return;
 
-    if (disabled) {
-      button.dataset.oldText = button.textContent;
+    if (busyState) {
+      if (!button.dataset.originalText) {
+        button.dataset.originalText = button.textContent;
+      }
+
       button.disabled = true;
-      if (text) button.textContent = text;
+
+      if (label) button.textContent = label;
     } else {
       button.disabled = false;
-      if (button.dataset.oldText) {
-        button.textContent = button.dataset.oldText;
-        delete button.dataset.oldText;
+
+      if (button.dataset.originalText) {
+        button.textContent = button.dataset.originalText;
+        delete button.dataset.originalText;
       }
     }
   }
 
-  // ===== NAVIGATION =====
-  function navigate(name) {
-    document.querySelectorAll(".tool").forEach(el => {
-      el.classList.toggle("active", el.id === name);
-    });
+  function setAuthMode(mode) {
+    authMode = mode;
 
-    say("app-message", "");
-  }
+    $("login-tab")?.classList.toggle(
+      "active",
+      mode === "login"
+    );
 
-  // ===== AUTH MODE =====
-  function setMode(next) {
-    mode = next;
+    $("signup-tab")?.classList.toggle(
+      "active",
+      mode === "signup"
+    );
 
-    $("login-tab")?.classList.toggle("active", mode === "login");
-    $("signup-tab")?.classList.toggle("active", mode === "signup");
-
-    $("name-field")?.classList.toggle("hidden", mode !== "signup");
-
-    say("auth-submit",
-      mode === "signup" ? "Create account" : "Login");
+    $("name-field")?.classList.toggle(
+      "hidden",
+      mode !== "signup"
+    );
 
     if ($("auth-submit")) {
       $("auth-submit").textContent =
         mode === "signup" ? "Create account" : "Login";
     }
 
-    say("auth-message", "");
+    if ($("password")) {
+      $("password").autocomplete =
+        mode === "signup" ? "new-password" : "current-password";
+    }
+
+    message("auth-message", "");
   }
 
-  // ===== INITIALIZATION =====
-  document.addEventListener("DOMContentLoaded", () => {
-    say("year", new Date().getFullYear());
+  // =====================================
+  // INITIALIZATION
+  // =====================================
 
-    // Password visibility
-    $("toggle-password")?.addEventListener("click", () => {
-      const password = $("password");
-      if (!password) return;
+  document.addEventListener("DOMContentLoaded", initializeApp);
 
-      password.type =
-        password.type === "password" ? "text" : "password";
+  async function initializeApp() {
+    message("year", new Date().getFullYear());
 
-      say("toggle-password",
-        password.type === "password" ? "Show" : "Hide");
+    // Password show / hide
+    $("toggle-password")?.addEventListener("click", togglePassword);
+
+    // Login / signup tabs
+    $("login-tab")?.addEventListener("click", () => {
+      setAuthMode("login");
     });
 
-    $("login-tab")?.addEventListener("click", () => setMode("login"));
-    $("signup-tab")?.addEventListener("click", () => setMode("signup"));
+    $("signup-tab")?.addEventListener("click", () => {
+      setAuthMode("signup");
+    });
 
-    // Main interface controls
-    $("new-chat")?.addEventListener("click", startNewChat);
+    // Auth form
+    $("auth-form")?.addEventListener("submit", loginOrSignup);
+
+    // Logout
+    $("logout")?.addEventListener("click", logout);
+
+    // Navigation
+    $("new-chat")?.addEventListener("click", newChat);
 
     $("menu-toggle")?.addEventListener("click", () => {
       $("sidebar")?.classList.toggle("open");
@@ -132,8 +157,8 @@
 
     document.querySelectorAll("[data-tool]").forEach(button => {
       button.addEventListener("click", () => {
-        $("plus-menu")?.classList.add("hidden");
         navigate(button.dataset.tool);
+        hide("plus-menu");
       });
     });
 
@@ -141,7 +166,7 @@
       button.addEventListener("click", () => navigate("chat"));
     });
 
-    // Suggested prompts
+    // Suggestions
     document.querySelectorAll("[data-suggestion]").forEach(button => {
       button.addEventListener("click", () => {
         if ($("chat-prompt")) {
@@ -151,28 +176,49 @@
       });
     });
 
-    // Chat send
-    $("chat-btn")?.addEventListener("click", chat);
+    // Chat
+    $("chat-btn")?.addEventListener("click", sendChat);
 
     $("chat-prompt")?.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
-        chat();
+        sendChat();
       }
     });
 
-    // Social platform controls
+    // Old layout navigation support
+    document.querySelectorAll("[data-tab]").forEach(button => {
+      button.addEventListener("click", () => {
+        navigate(button.dataset.tab);
+      });
+    });
+
+    document.querySelectorAll("[data-go]").forEach(button => {
+      button.addEventListener("click", () => {
+        navigate(button.dataset.go);
+      });
+    });
+
+    // Media and other tools
+    $("image-btn")?.addEventListener("click", generateImage);
+    $("video-btn")?.addEventListener("click", generateVideo);
+    $("audio-btn")?.addEventListener("click", generateAudio);
+    $("coding-btn")?.addEventListener("click", generateCode);
+    $("research-btn")?.addEventListener("click", research);
+    $("save-project")?.addEventListener("click", saveProject);
+
+    // Social
     $("add-platform-open")?.addEventListener("click", () => {
       navigate("social");
-      $("sidebar")?.classList.remove("open");
+      hide("sidebar");
     });
 
     $("save-platform")?.addEventListener("click", () => {
-      savePlatformName($("platform-name")?.value);
+      savePlatform($("platform-name")?.value);
     });
 
     $("platform-modal-save")?.addEventListener("click", () => {
-      savePlatformName($("platform-modal-name")?.value);
+      savePlatform($("platform-modal-name")?.value);
     });
 
     $("platform-modal-close")?.addEventListener("click", () => {
@@ -183,17 +229,21 @@
     document.addEventListener("click", event => {
       const menu = $("plus-menu");
 
-      if (menu &&
-          !menu.contains(event.target) &&
-          event.target !== $("plus-button")) {
+      if (
+        menu &&
+        !menu.contains(event.target) &&
+        event.target !== $("plus-button")
+      ) {
         menu.classList.add("hidden");
       }
     });
 
-    // Supabase SDK check
+    // Supabase SDK
     if (!window.supabase?.createClient) {
-      say("auth-message",
-        "Supabase library load nahi hui. Internet connection check karein.");
+      message(
+        "auth-message",
+        "Supabase SDK load nahi hui. Internet connection check karein."
+      );
       return;
     }
 
@@ -209,75 +259,100 @@
           }
         }
       );
-    } catch (e) {
-      say("auth-message", "Supabase setup error: " + errorMessage(e));
+    } catch (error) {
+      message("auth-message", errorText(error));
       return;
     }
 
-    // Authentication
-    $("auth-form")?.addEventListener("submit", authenticate);
-    $("logout")?.addEventListener("click", logout);
-
-    // Existing AI actions
-    $("coding-btn")?.addEventListener("click", coding);
-    $("research-btn")?.addEventListener("click", research);
-    $("image-btn")?.addEventListener("click", image);
-    $("video-btn")?.addEventListener("click", video);
-    $("audio-btn")?.addEventListener("click", audio);
-    $("save-project")?.addEventListener("click", saveProject);
-
-    // Auth state
+    // Auth session listener
     db.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
-        dashboard(session.user);
+        openDashboard(session.user);
       } else if (event === "SIGNED_OUT") {
-        loggedOut();
+        closeDashboard();
       }
     });
 
-    initialize();
-  });
-
-  async function initialize() {
+    // Restore existing session
     try {
       const { data, error } = await db.auth.getSession();
+
       if (error) throw error;
 
       if (data.session?.user) {
-        dashboard(data.session.user);
+        openDashboard(data.session.user);
+      } else {
+        closeDashboard();
       }
-    } catch (e) {
-      say("auth-message", "Session error: " + errorMessage(e));
+
+      authReady = true;
+    } catch (error) {
+      message("auth-message", errorText(error));
     }
   }
 
-  // ===== LOGIN / SIGNUP =====
-  async function authenticate(event) {
+  // =====================================
+  // PASSWORD VISIBILITY
+  // =====================================
+
+  function togglePassword() {
+    const password = $("password");
+    const button = $("toggle-password");
+
+    if (!password || !button) return;
+
+    const currentlyHidden = password.type === "password";
+
+    password.type = currentlyHidden ? "text" : "password";
+    button.textContent = currentlyHidden ? "Hide" : "Show";
+    button.setAttribute(
+      "aria-label",
+      currentlyHidden ? "Hide password" : "Show password"
+    );
+  }
+
+  // =====================================
+  // LOGIN AND SIGNUP
+  // =====================================
+
+  async function loginOrSignup(event) {
     event.preventDefault();
-    if (busy) return;
+
+    if (!db || busy) return;
 
     const email = $("email")?.value.trim();
-    const password = $("password")?.value;
-    const name = $("name")?.value.trim();
+    const password = $("password")?.value || "";
+    const name = $("name")?.value.trim() || "";
 
-    if (!email || password.length < 6) {
-      say("auth-message",
-        "Valid email aur kam se kam 6 character password dein.");
+    if (!email || !password) {
+      message("auth-message", "Email aur password bharein.");
+      return;
+    }
+
+    if (password.length < 6) {
+      message("auth-message", "Password kam se kam 6 characters ka ho.");
+      return;
+    }
+
+    if (authMode === "signup" && !name) {
+      message("auth-message", "Apna naam enter karein.");
       return;
     }
 
     busy = true;
-    setButton("auth-submit", true, "Please wait...");
+    setBusyButton("auth-submit", true, "Please wait...");
 
     try {
       let result;
 
-      if (mode === "signup") {
+      if (authMode === "signup") {
         result = await db.auth.signUp({
           email,
           password,
           options: {
-            data: { display_name: name || "" }
+            data: {
+              display_name: name
+            }
           }
         });
       } else {
@@ -289,75 +364,80 @@
 
       if (result.error) throw result.error;
 
-      if (result.data.session && result.data.user) {
-        dashboard(result.data.user);
-        say("auth-message", "Login successful.");
-      } else if (mode === "signup") {
-        say("auth-message",
-          "Account created. Email confirmation required ho sakta hai. Inbox check karein.");
+      if (result.data?.session?.user) {
+        openDashboard(result.data.user);
+        message("app-message", "Login successful.");
+      } else if (authMode === "signup") {
+        message(
+          "auth-message",
+          "Account created. Email confirmation required ho sakta hai. Inbox check karein."
+        );
       } else {
-        say("auth-message", "Session nahi mili. Dobara login karein.");
+        message(
+          "auth-message",
+          "Login session nahi mili. Dobara try karein."
+        );
       }
-    } catch (e) {
-      say("auth-message", errorMessage(e));
+    } catch (error) {
+      message("auth-message", errorText(error));
     } finally {
       busy = false;
-      setButton("auth-submit", false);
+      setBusyButton("auth-submit", false);
 
       if ($("auth-submit")) {
         $("auth-submit").textContent =
-          mode === "signup" ? "Create account" : "Login";
+          authMode === "signup" ? "Create account" : "Login";
       }
     }
   }
 
-  function dashboard(u) {
-    if (!u) return;
+  // =====================================
+  // DASHBOARD
+  // =====================================
 
-    user = u;
+  function openDashboard(account) {
+    if (!account) return;
+
+    currentUser = account;
 
     hide("auth");
     show("dashboard");
-    show("user-area");
 
-    say("user-email", u.email || "");
-
-    const displayName =
-      u.user_metadata?.display_name ||
-      u.email?.split("@")[0] ||
+    const name =
+      account.user_metadata?.display_name ||
+      account.email?.split("@")[0] ||
       "Creator";
 
-    say("welcome", displayName);
-
-    if ($("profile-button")) {
-      $("profile-button").textContent =
-        displayName.charAt(0).toUpperCase();
-    }
+    message("welcome", name);
+    message("user-email", account.email || "");
 
     if ($("profile-menu")) {
-      $("profile-menu").textContent =
-        displayName.charAt(0).toUpperCase();
+      $("profile-menu").textContent = name.charAt(0).toUpperCase();
     }
 
-    loadCredits();
-    loadProjects();
-    loadChatHistory();
-    renderPlatforms();
+    if ($("profile-button")) {
+      $("profile-button").textContent = name.charAt(0).toUpperCase();
+    }
 
     navigate("chat");
+
+    loadCredits();
+    loadChatHistory();
+    renderPlatforms();
+    loadProjects();
   }
 
-  function loggedOut() {
-    user = null;
+  async function closeDashboard() {
+    currentUser = null;
     activeChatId = null;
     chatMessages = [];
 
     hide("dashboard");
-    hide("user-area");
     show("auth");
 
-    renderChatMessages();
-    say("auth-message", "");
+    renderMessages();
+
+    if ($("password")) $("password").value = "";
   }
 
   async function logout() {
@@ -367,62 +447,88 @@
       const { error } = await db.auth.signOut();
       if (error) throw error;
 
-      loggedOut();
-      say("auth-message", "You are logged out.");
-    } catch (e) {
-      say("app-message", errorMessage(e));
+      closeDashboard();
+      message("auth-message", "Logged out successfully.");
+    } catch (error) {
+      message("app-message", errorText(error));
     }
   }
 
-  // ===== SUPABASE EDGE FUNCTION =====
-  async function invoke(body) {
-    if (!db || !user) {
+  // =====================================
+  // NAVIGATION
+  // =====================================
+
+  function navigate(name) {
+    const target = $(name);
+
+    if (!target) {
+      message("app-message", "Section nahi mila: " + name);
+      return;
+    }
+
+    document.querySelectorAll(".tool").forEach(section => {
+      section.classList.toggle("active", section.id === name);
+    });
+
+    // Older HTML support
+    document.querySelectorAll("[data-tab]").forEach(button => {
+      button.classList.toggle(
+        "active",
+        button.dataset.tab === name
+      );
+    });
+
+    message("app-message", "");
+  }
+
+  // =====================================
+  // EDGE FUNCTION
+  // =====================================
+
+  async function callAI(payload) {
+    if (!db || !currentUser) {
       throw new Error("Please login first.");
     }
 
-    const { data: session, error: sessionError } =
+    const { data: sessionData, error: sessionError } =
       await db.auth.getSession();
 
     if (sessionError) throw sessionError;
 
-    if (!session.session?.access_token) {
-      throw new Error(
-        "Login session expire ho gayi. Dobara login karein."
-      );
+    if (!sessionData.session) {
+      throw new Error("Session expire ho gayi. Dobara login karein.");
     }
 
-    const { data, error } = await db.functions.invoke(FUNCTION, {
-      body: {
-        ...body,
-        request_id: body.request_id || newId()
+    const { data, error } = await db.functions.invoke(
+      FUNCTION_NAME,
+      {
+        body: payload
       }
-    });
+    );
 
     if (error) {
-      let detail = error.message || "Function request failed";
+      let details = error.message;
 
       try {
         if (error.context) {
           const response = await error.context.json();
-          detail = response.error || response.message || detail;
+          details = response.error || response.message || details;
         }
       } catch (_) {}
 
-      throw new Error(detail);
+      throw new Error(details);
     }
 
     if (!data) {
-      throw new Error("Server se empty response mila.");
+      throw new Error("Server se response nahi mila.");
     }
 
     if (data.success === false) {
-      throw new Error(
-        data.error || data.message || "Request failed."
-      );
+      throw new Error(data.error || data.message || "AI request failed.");
     }
 
     if (data.balance !== undefined) {
-      say("credits", data.balance);
+      message("credits", data.balance);
     } else {
       loadCredits();
     }
@@ -430,59 +536,72 @@
     return data;
   }
 
-  // ===== CREDITS =====
+  // =====================================
+  // CREDITS
+  // =====================================
+
   async function loadCredits() {
-    if (!user || !db) return;
+    if (!db || !currentUser) return;
 
     try {
       const { data, error } = await db
         .from("aidyvlo_credit_wallets")
         .select("balance")
-        .eq("user_id", user.id)
+        .eq("user_id", currentUser.id)
         .maybeSingle();
 
       if (error) throw error;
 
-      say("credits", data ? data.balance : "—");
-    } catch (e) {
-      console.warn("Credits:", e.message);
+      message("credits", data?.balance ?? "—");
+    } catch (error) {
+      console.warn("Credit load:", error.message);
     }
   }
 
-  // ===== CHAT HISTORY =====
-  function renderChatMessages() {
+  // =====================================
+  // CHAT HISTORY
+  // =====================================
+
+  function renderMessages() {
     const thread = $("chat-thread");
     if (!thread) return;
 
     thread.replaceChildren();
 
     const welcome = $("chat-welcome");
+
     if (welcome) {
-      welcome.classList.toggle("hidden", chatMessages.length > 0);
+      welcome.classList.toggle(
+        "hidden",
+        chatMessages.length > 0
+      );
     }
 
-    chatMessages.forEach(message => {
+    chatMessages.forEach(item => {
       const bubble = document.createElement("div");
 
       bubble.className =
         "chat-bubble " +
-        (message.role === "user" ? "user" : "assistant");
+        (item.role === "user" ? "user" : "assistant");
 
-      bubble.textContent = message.content || "";
+      bubble.textContent = item.content || "";
+
       thread.appendChild(bubble);
     });
 
     thread.scrollTop = thread.scrollHeight;
   }
 
-  async function saveCurrentChat() {
-    if (!user || !db || !chatMessages.length) return;
+  async function saveChat() {
+    if (!db || !currentUser || !chatMessages.length) return;
 
-    const firstMessage =
-      chatMessages.find(m => m.role === "user");
+    const first = chatMessages.find(
+      item => item.role === "user"
+    );
 
-    const title =
-      (firstMessage?.content || "New Chat").slice(0, 45);
+    const title = (
+      first?.content || "New Chat"
+    ).slice(0, 60);
 
     if (activeChatId) {
       const { error } = await db
@@ -493,14 +612,14 @@
           updated_at: new Date().toISOString()
         })
         .eq("id", activeChatId)
-        .eq("user_id", user.id);
+        .eq("user_id", currentUser.id);
 
       if (error) throw error;
     } else {
       const { data, error } = await db
         .from("aidyvlo_chat_history")
         .insert({
-          user_id: user.id,
+          user_id: currentUser.id,
           title,
           messages: chatMessages
         })
@@ -516,7 +635,7 @@
   }
 
   async function loadChatHistory() {
-    if (!user || !db) return;
+    if (!db || !currentUser) return;
 
     const box = $("chat-history");
     if (!box) return;
@@ -525,7 +644,7 @@
       const { data, error } = await db
         .from("aidyvlo_chat_history")
         .select("id,title,messages,updated_at")
-        .eq("user_id", user.id)
+        .eq("user_id", currentUser.id)
         .order("updated_at", { ascending: false })
         .limit(50);
 
@@ -536,9 +655,7 @@
       if (!data?.length) {
         const empty = document.createElement("p");
         empty.className = "side-empty";
-        empty.textContent =
-          "Your conversations will appear here.";
-
+        empty.textContent = "Your conversations will appear here.";
         box.appendChild(empty);
         return;
       }
@@ -552,40 +669,33 @@
           (item.id === activeChatId ? " active" : "");
 
         button.textContent = "▤  " + (item.title || "New Chat");
-        button.title = item.title || "New Chat";
 
         button.addEventListener("click", () => {
-          openSavedChat(item);
+          activeChatId = item.id;
+
+          chatMessages = Array.isArray(item.messages)
+            ? item.messages
+            : [];
+
+          renderMessages();
+          navigate("chat");
+
+          $("sidebar")?.classList.remove("open");
+          loadChatHistory();
         });
 
         box.appendChild(button);
       });
-    } catch (e) {
-      say("app-message",
-        "Chat history error: " + errorMessage(e));
+    } catch (error) {
+      message("app-message", "History error: " + errorText(error));
     }
   }
 
-  function openSavedChat(item) {
-    activeChatId = item.id;
-
-    chatMessages = Array.isArray(item.messages)
-      ? item.messages
-      : [];
-
-    renderChatMessages();
-    loadChatHistory();
-    navigate("chat");
-
-    $("sidebar")?.classList.remove("open");
-  }
-
-  function startNewChat() {
+  function newChat() {
     activeChatId = null;
     chatMessages = [];
 
-    renderChatMessages();
-    loadChatHistory();
+    renderMessages();
     navigate("chat");
 
     if ($("chat-prompt")) {
@@ -594,30 +704,40 @@
     }
 
     $("sidebar")?.classList.remove("open");
+    loadChatHistory();
   }
 
-  // ===== MAIN AI CHAT =====
-  async function chat() {
-    const prompt = $("chat-prompt")?.value.trim();
+  // =====================================
+  // CHAT
+  // =====================================
+
+  async function sendChat() {
+    const input = $("chat-prompt");
+    const prompt = input?.value.trim();
 
     if (!prompt || busy) return;
 
+    if (!currentUser) {
+      message("app-message", "Please login first.");
+      return;
+    }
+
     busy = true;
 
-    $("chat-prompt").value = "";
+    input.value = "";
 
     chatMessages.push({
       role: "user",
       content: prompt
     });
 
-    renderChatMessages();
+    renderMessages();
 
-    setButton("chat-btn", true, "…");
+    setBusyButton("chat-btn", true, "…");
 
     const thread = $("chat-thread");
-
     const loading = document.createElement("div");
+
     loading.className = "chat-bubble assistant";
     loading.textContent = "Aidyvlo is thinking...";
     loading.id = "chat-loading";
@@ -625,8 +745,7 @@
     thread?.appendChild(loading);
 
     try {
-      // Same existing Edge Function action and prompt format.
-      const data = await invoke({
+      const data = await callAI({
         action: "chat",
         prompt
       });
@@ -637,7 +756,7 @@
         data.output ??
         data.content ??
         data.choices?.[0]?.message?.content ??
-        JSON.stringify(data, null, 2);
+        JSON.stringify(data);
 
       $("chat-loading")?.remove();
 
@@ -646,175 +765,89 @@
         content: String(answer)
       });
 
-      renderChatMessages();
+      renderMessages();
 
       try {
-        await saveCurrentChat();
-        say("app-message", "Chat saved.");
+        await saveChat();
+        message("app-message", "Chat saved.");
       } catch (saveError) {
-        say("app-message",
-          "AI response mil gaya, lekin chat save nahi hui: " +
-          errorMessage(saveError));
+        message(
+          "app-message",
+          "Response mil gaya, lekin chat save nahi hui: " +
+          errorText(saveError)
+        );
       }
-    } catch (e) {
+    } catch (error) {
       $("chat-loading")?.remove();
 
       chatMessages.push({
         role: "assistant",
-        content: "Error: " + errorMessage(e)
+        content: "Error: " + errorText(error)
       });
 
-      renderChatMessages();
-
-      try {
-        await saveCurrentChat();
-      } catch (saveError) {
-        console.warn("Chat save:", saveError);
-      }
-
-      say("app-message", errorMessage(e));
+      renderMessages();
+      message("app-message", errorText(error));
     } finally {
       busy = false;
-      setButton("chat-btn", false);
+      setBusyButton("chat-btn", false);
     }
   }
 
-  // ===== CODING AND RESEARCH =====
-  async function runText(prompt, resultId, buttonId, instruction = "") {
+  // =====================================
+  // AI TEXT TOOLS
+  // =====================================
+
+  async function runTextTool(prompt, resultId, buttonId, prefix) {
     if (!prompt?.trim()) {
-      say("app-message", "Pehle prompt likhein.");
+      message("app-message", "Pehle prompt likhein.");
       return;
     }
 
-    setButton(buttonId, true, "Working...");
+    setBusyButton(buttonId, true, "Working...");
     show(resultId);
-    say(resultId, "Aidyvlo is working...");
+    message(resultId, "Aidyvlo is working...");
 
     try {
-      const data = await invoke({
+      const data = await callAI({
         action: "chat",
-        prompt: instruction + prompt
+        prompt: (prefix || "") + prompt
       });
 
-      const answer =
+      const result =
         data.result ??
         data.text ??
         data.output ??
         data.content ??
-        data.choices?.[0]?.message?.content ??
-        JSON.stringify(data, null, 2);
+        JSON.stringify(data);
 
-      say(resultId, answer);
-      say("app-message", "Completed successfully.");
-    } catch (e) {
-      say(resultId, "Error: " + errorMessage(e));
-      say("app-message", errorMessage(e));
+      message(resultId, result);
+    } catch (error) {
+      message(resultId, "Error: " + errorText(error));
     } finally {
-      setButton(buttonId, false);
+      setBusyButton(buttonId, false);
     }
   }
 
-  function coding() {
-    runText(
+  function generateCode() {
+    runTextTool(
       $("coding-prompt")?.value,
       "coding-result",
       "coding-btn",
-      "Act as a careful software coding assistant. Explain code and provide complete code when requested.\n\n"
+      "Act as a coding assistant. Give clear explanations and complete code.\n\n"
     );
   }
 
   function research() {
-    runText(
+    runTextTool(
       $("research-prompt")?.value,
       "research-result",
       "research-btn",
-      "Act as a research assistant. Give structured explanations and clearly state uncertainty. Do not invent sources. No live browsing is available.\n\n"
+      "Act as a research assistant. Explain clearly and do not invent sources.\n\n"
     );
   }
 
-  // ===== MEDIA RESPONSE HELPERS =====
-  function findUrl(obj, type, depth = 0) {
-    if (depth > 10 || obj == null) return null;
+  // =====================================
+  // MEDIA HELPERS
+  // =====================================
 
-    if (typeof obj === "string") {
-      if (type === "image" &&
-          (/^https?:\/\//i.test(obj) ||
-           /^data:image\//i.test(obj))) return obj;
-
-      if (type === "video" &&
-          (/^https?:\/\//i.test(obj) ||
-           /^data:video\//i.test(obj))) return obj;
-
-      if (type === "audio" &&
-          (/^https?:\/\//i.test(obj) ||
-           /^data:audio\//i.test(obj))) return obj;
-
-      return null;
-    }
-
-    if (Array.isArray(obj)) {
-      for (const item of obj) {
-        const found = findUrl(item, type, depth + 1);
-        if (found) return found;
-      }
-      return null;
-    }
-
-    if (typeof obj === "object") {
-      for (const key of [
-        "url", "image_url", "video_url", "audio_url",
-        "result_url", "result", "output", "data",
-        "content", "images", "videos", "choices",
-        "message", "parts", "candidates"
-      ]) {
-        if (obj[key] !== undefined) {
-          const found = findUrl(obj[key], type, depth + 1);
-          if (found) return found;
-        }
-      }
-    }
-
-    return null;
-  }
-
-  // ===== IMAGE GENERATION =====
-  async function image() {
-    const prompt = $("image-prompt")?.value.trim();
-
-    if (!prompt) {
-      say("app-message", "Image prompt likhein.");
-      return;
-    }
-
-    setButton("image-btn", true, "Generating...");
-    show("image-result");
-    say("image-result", "Generating image...");
-
-    try {
-      const data = await invoke({
-        action: "image",
-        prompt
-      });
-
-      const url =
-        data.image_url ||
-        data.url ||
-        findUrl(data, "image");
-
-      const box = $("image-result");
-      box.replaceChildren();
-
-      if (!url) {
-        box.textContent =
-          "Image URL response mein nahi mila. Function logs check karein.";
-
-        console.log("Image response", data);
-        return;
-      }
-
-      const img = document.createElement("img");
-      img.src = url;
-      img.alt = "Generated image";
-      box.appendChild(img);
-
-      const link = document.createElemen
+  funct

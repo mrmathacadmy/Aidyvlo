@@ -846,8 +846,454 @@
     );
   }
 
-  // =====================================
-  // MEDIA HELPERS
-  // =====================================
+  // ========================================
+// MEDIA HELPERS
+// ========================================
 
-  funct
+function getMediaPrompt() {
+  const prompt = document.getElementById("chat-prompt");
+
+  return prompt ? prompt.value.trim() : "";
+}
+
+function setMediaMessage(message, type = "info") {
+  const box = document.getElementById("media-message");
+
+  if (box) {
+    box.textContent = message;
+    box.dataset.type = type;
+  }
+}
+
+async function generateMedia(action) {
+  const prompt = getMediaPrompt();
+
+  if (!prompt) {
+    setMediaMessage("Please enter a prompt first.", "error");
+    return;
+  }
+
+  setMediaMessage("Generating your request...", "info");
+
+  try {
+    const result = await callAI({
+      action: action,
+      prompt: prompt
+    });
+
+    if (!result || result.success === false) {
+      throw new Error(
+        result?.error || "Generation failed."
+      );
+    }
+
+    setMediaMessage(
+      result.message || "Request submitted successfully.",
+      "success"
+    );
+
+    displayMediaResult(result);
+
+  } catch (error) {
+    console.error("Media generation error:", error);
+
+    setMediaMessage(
+      error.message || "Something went wrong.",
+      "error"
+    );
+  }
+}
+
+function displayMediaResult(result) {
+  const output = document.getElementById("media-result");
+
+  if (!output) return;
+
+  output.innerHTML = "";
+
+  const url =
+    result.url ||
+    result.image_url ||
+    result.video_url ||
+    result.audio_url ||
+    result.data?.url;
+
+  if (url && typeof url === "string") {
+    const isVideo = /\.(mp4|webm)(\?|$)/i.test(url);
+    const isAudio = /\.(mp3|wav|ogg)(\?|$)/i.test(url);
+
+    if (isVideo) {
+      const video = document.createElement("video");
+      video.src = url;
+      video.controls = true;
+      video.style.maxWidth = "100%";
+      output.appendChild(video);
+    } else if (isAudio) {
+      const audio = document.createElement("audio");
+      audio.src = url;
+      audio.controls = true;
+      output.appendChild(audio);
+    } else {
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = "Generated image";
+      img.style.maxWidth = "100%";
+      output.appendChild(img);
+    }
+
+    return;
+  }
+
+  const pre = document.createElement("pre");
+  pre.textContent = JSON.stringify(result, null, 2);
+  output.appendChild(pre);
+}
+
+
+// ========================================
+// IMAGE / VIDEO / AUDIO BUTTONS
+// ========================================
+
+function setupMediaButtons() {
+  const imageBtn = document.getElementById("image-btn");
+  const videoBtn = document.getElementById("video-btn");
+  const audioBtn = document.getElementById("audio-btn");
+
+  imageBtn?.addEventListener("click", () => {
+    generateMedia("image");
+  });
+
+  videoBtn?.addEventListener("click", () => {
+    generateMedia("video");
+  });
+
+  audioBtn?.addEventListener("click", () => {
+    generateMedia("audio");
+  });
+}
+
+
+// ========================================
+// SOCIAL MEDIA PLATFORMS
+// ========================================
+
+const SOCIAL_STORAGE_KEY = "aidyvlo_social_platforms";
+
+function getSavedPlatforms() {
+  try {
+    return JSON.parse(
+      localStorage.getItem(SOCIAL_STORAGE_KEY) || "[]"
+    );
+  } catch {
+    return [];
+  }
+}
+
+function savePlatform(platformName) {
+  const name = platformName.trim();
+
+  if (!name) {
+    alert("Please enter a platform name.");
+    return;
+  }
+
+  const platforms = getSavedPlatforms();
+
+  const alreadyExists = platforms.some(
+    item => item.name.toLowerCase() === name.toLowerCase()
+  );
+
+  if (alreadyExists) {
+    alert("This platform is already saved.");
+    return;
+  }
+
+  platforms.push({
+    id: Date.now(),
+    name: name,
+    connected: false
+  });
+
+  localStorage.setItem(
+    SOCIAL_STORAGE_KEY,
+    JSON.stringify(platforms)
+  );
+
+  renderSocialPlatforms();
+
+  const input = document.getElementById("platform-name");
+
+  if (input) input.value = "";
+}
+
+function renderSocialPlatforms() {
+  const container = document.getElementById("social-platform-list");
+
+  if (!container) return;
+
+  container.innerHTML = "";
+
+  const platforms = getSavedPlatforms();
+
+  platforms.forEach(platform => {
+    const item = document.createElement("div");
+    item.className = "social-platform-item";
+
+    const name = document.createElement("span");
+    name.textContent = platform.name;
+
+    const status = document.createElement("span");
+    status.textContent = platform.connected
+      ? "Connected"
+      : "Not connected";
+
+    const connectButton = document.createElement("button");
+    connectButton.textContent = platform.connected
+      ? "Connected"
+      : "Connect";
+
+    connectButton.disabled = platform.connected;
+
+    connectButton.addEventListener("click", () => {
+      alert(
+        "Official authorization setup is required to connect " +
+        platform.name +
+        ". Saving a platform name does not connect its account."
+      );
+    });
+
+    const deleteButton = document.createElement("button");
+    deleteButton.textContent = "Remove";
+
+    deleteButton.addEventListener("click", () => {
+      removePlatform(platform.id);
+    });
+
+    item.append(name, status, connectButton, deleteButton);
+    container.appendChild(item);
+  });
+}
+
+function removePlatform(id) {
+  const updated = getSavedPlatforms().filter(
+    platform => platform.id !== id
+  );
+
+  localStorage.setItem(
+    SOCIAL_STORAGE_KEY,
+    JSON.stringify(updated)
+  );
+
+  renderSocialPlatforms();
+}
+
+function setupSocialPlatforms() {
+  const saveButton = document.getElementById("save-platform");
+  const input = document.getElementById("platform-name");
+
+  saveButton?.addEventListener("click", () => {
+    savePlatform(input?.value || "");
+  });
+
+  input?.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      savePlatform(input.value);
+    }
+  });
+
+  renderSocialPlatforms();
+}
+
+
+// ========================================
+// PROJECT HELPERS
+// ========================================
+
+async function saveProject(projectName, projectType, content) {
+  if (!db || !currentUser) {
+    alert("Please login first.");
+    return;
+  }
+
+  try {
+    const { error } = await db
+      .from("aidyvlo_projects")
+      .insert({
+        user_id: currentUser.id,
+        project_name: projectName,
+        project_type: projectType,
+        content: content
+      });
+
+    if (error) throw error;
+
+    alert("Project saved successfully.");
+
+  } catch (error) {
+    console.error("Project save error:", error);
+    alert(error.message || "Unable to save project.");
+  }
+}
+
+async function loadProjects() {
+  if (!db || !currentUser) return [];
+
+  try {
+    const { data, error } = await db
+      .from("aidyvlo_projects")
+      .select("*")
+      .eq("user_id", currentUser.id)
+      .order("created_at", { ascending: false });
+
+    if (error) throw error;
+
+    return data || [];
+
+  } catch (error) {
+    console.error("Load projects error:", error);
+    return [];
+  }
+}
+
+
+// ========================================
+// SIDEBAR AND MENU
+// ========================================
+
+function setupSidebar() {
+  const menuButton = document.getElementById("menu-toggle");
+  const sidebar = document.getElementById("sidebar");
+
+  menuButton?.addEventListener("click", () => {
+    sidebar?.classList.toggle("open");
+  });
+
+  document.addEventListener("click", event => {
+    if (
+      sidebar &&
+      menuButton &&
+      !sidebar.contains(event.target) &&
+      !menuButton.contains(event.target)
+    ) {
+      sidebar.classList.remove("open");
+    }
+  });
+}
+
+
+// ========================================
+// PLUS MENU
+// ========================================
+
+function setupPlusMenu() {
+  const plusButton = document.getElementById("plus-button");
+  const plusMenu = document.getElementById("plus-menu");
+
+  plusButton?.addEventListener("click", event => {
+    event.stopPropagation();
+    plusMenu?.classList.toggle("open");
+  });
+
+  document.addEventListener("click", event => {
+    if (
+      plusMenu &&
+      plusButton &&
+      !plusMenu.contains(event.target) &&
+      !plusButton.contains(event.target)
+    ) {
+      plusMenu.classList.remove("open");
+    }
+  });
+}
+
+
+// ========================================
+// CHAT INPUT
+// ========================================
+
+function setupChatInput() {
+  const input = document.getElementById("chat-prompt");
+  const sendButton = document.getElementById("chat-btn");
+
+  async function sendMessage() {
+    if (!input) return;
+
+    const message = input.value.trim();
+
+    if (!message) return;
+
+    input.value = "";
+
+    if (typeof sendChatMessage === "function") {
+      await sendChatMessage(message);
+    } else {
+      console.error("sendChatMessage function not found.");
+    }
+  }
+
+  sendButton?.addEventListener("click", sendMessage);
+
+  input?.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      sendMessage();
+    }
+  });
+}
+
+
+// ========================================
+// NEW CHAT
+// ========================================
+
+function setupNewChat() {
+  const button = document.getElementById("new-chat");
+
+  button?.addEventListener("click", () => {
+    const thread = document.getElementById("chat-thread");
+
+    if (thread) thread.innerHTML = "";
+
+    const welcome = document.getElementById("chat-welcome");
+
+    if (welcome) welcome.style.display = "block";
+
+    const input = document.getElementById("chat-prompt");
+
+    if (input) input.value = "";
+
+    if (typeof currentChatId !== "undefined") {
+      currentChatId = null;
+    }
+
+    document.getElementById("sidebar")?.classList.remove("open");
+  });
+}
+
+
+// ========================================
+// INITIALIZE ALL FEATURES
+// ========================================
+
+function initializeExtraFeatures() {
+  setupMediaButtons();
+  setupSocialPlatforms();
+  setupSidebar();
+  setupPlusMenu();
+  setupChatInput();
+  setupNewChat();
+}
+
+
+// ========================================
+// APP START
+// ========================================
+
+document.addEventListener("DOMContentLoaded", () => {
+  try {
+    initializeExtraFeatures();
+    console.log("Aidyvlo extra features initialized.");
+  } catch (error) {
+    console.error("Aidyvlo initialization error:", error);
+  }
+});

@@ -1,196 +1,254 @@
 
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#111322">
-<title>Aidyvlo AI Studio</title>
+<meta name="theme-color" content="#101114">
+<title>Aidyvlo AI</title>
 <link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="app.js?v=20261220" defer></script>
-<style>
-.hidden{display:none!important}
-body{margin:0;background:#101221;color:#f5f5ff;font-family:Arial,sans-serif}
-.shell{max-width:1050px;margin:auto;padding:18px}
-header,.bar,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.brand{font-size:23px;font-weight:bold;color:white;text-decoration:none}
-.panel,.card{background:#1a1d30;border:1px solid #343850;border-radius:16px;padding:18px;margin:14px 0}
-h1 span{color:#9184ff}
-input,textarea,select{box-sizing:border-box;width:100%;padding:13px;border-radius:10px;border:1px solid #484b65;background:#111426;color:white;margin:7px 0 14px}
-textarea{min-height:110px;resize:vertical}
-button{border:0;border-radius:10px;padding:12px 16px;background:#7062ff;color:white;font-weight:bold;cursor:pointer}
-button:disabled{opacity:.55}
-button.secondary,.tab{background:#30334b}
-.tabs,.nav,.grid{display:flex;gap:9px;flex-wrap:wrap;margin:15px 0}
-.nav button{flex:1 1 100px}
-.tab.active,.nav button.active{background:#7062ff}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
-.grid button{min-height:75px}
-.field{display:block;margin:12px 0}
-.password{display:flex;gap:6px}
-.password input{flex:1}
-.password button{margin:7px 0 14px}
-.tool{display:none}
-.tool.active{display:block}
-.result{white-space:pre-wrap;overflow-wrap:anywhere;background:#111426;border:1px solid #393d55;border-radius:10px;padding:13px;margin-top:14px;min-height:20px}
-.result img,.result video{width:100%;max-height:65vh;object-fit:contain}
-.result audio{width:100%}
-.muted{color:#b5b7c8;font-size:13px;line-height:1.5}
-.status{color:#bcb4ff}
-a{color:#c5beff}
-#auth-message,#app-message{white-space:pre-wrap}
-</style>
+<script src="app.js?v=20261221" defer></script>
 </head>
+
 <body>
-<main class="shell">
-<header>
-<a class="brand" href="#">✦ Aidyvlo</a>
-<div id="user-area" class="hidden">
-<span id="user-email"></span>
-<button id="logout" class="secondary" type="button">Log out</button>
-</div>
-</header>
 
-<section id="auth">
-<div class="panel">
-<h1>Make ideas <span>happen with AI.</span></h1>
-<p class="muted">Your AI creation workspace.</p>
-<div class="tabs">
-<button id="login-tab" class="tab active" type="button">Login</button>
-<button id="signup-tab" class="tab" type="button">Create account</button>
-</div>
-<form id="auth-form">
-<label id="name-field" class="field hidden">Name
-<input id="name" maxlength="60" autocomplete="name">
-</label>
-<label class="field">Email
-<input id="email" type="email" required autocomplete="email">
-</label>
-<label class="field">Password
-<div class="password">
-<input id="password" type="password" minlength="6" required autocomplete="current-password">
-<button id="toggle-password" class="secondary" type="button">Show</button>
-</div>
-</label>
-<button id="auth-submit" type="submit">Login</button>
-</form>
-<p id="auth-message" role="status"></p>
-</div>
-</section>
+<!-- LOGIN -->
+<main id="auth" class="auth-screen">
+  <div class="auth-box">
+    <div class="logo">✦ Aidyvlo</div>
+    <h1>Welcome to Aidyvlo</h1>
+    <p>Your AI workspace. One place for everything.</p>
 
-<section id="dashboard" class="hidden">
-<div class="panel bar">
-<div><h2>Welcome, <span id="welcome">Creator</span></h2><p class="muted">Aidyvlo AI Workspace</p></div>
-<div>App credits: <strong id="credits">—</strong></div>
-</div>
+    <div class="tabs">
+      <button id="login-tab" class="tab active" type="button">Login</button>
+      <button id="signup-tab" class="tab" type="button">Create account</button>
+    </div>
 
-<div class="grid">
-<button data-go="chat">✦ AI Chat</button>
-<button data-go="image">▧ Image Studio</button>
-<button data-go="video">▶ Video Studio</button>
-<button data-go="audio">♫ Audio Studio</button>
-<button data-go="coding">⌘ Coding</button>
-<button data-go="research">⌕ Research</button>
-<button data-go="social">◎ Social Media</button>
-<button data-go="projects">▤ Projects</button>
-</div>
+    <form id="auth-form">
+      <label id="name-field" class="field hidden">
+        Name
+        <input id="name" maxlength="60" autocomplete="name">
+      </label>
 
-<nav class="nav">
-<button class="active" data-tab="chat">Chat</button>
-<button data-tab="image">Image</button>
-<button data-tab="video">Video</button>
-<button data-tab="audio">Audio</button>
-<button data-tab="coding">Coding</button>
-<button data-tab="research">Research</button>
-<button data-tab="social">Social</button>
-<button data-tab="projects">Projects</button>
-</nav>
+      <label class="field">
+        Email
+        <input id="email" type="email" required autocomplete="email">
+      </label>
 
-<section class="panel">
-<div id="chat" class="tool active">
-<h2>✦ AI Chat</h2>
-<textarea id="chat-prompt" placeholder="Ask anything..."></textarea>
-<button id="chat-btn" type="button">Send message</button>
-<div id="chat-result" class="result hidden"></div>
-</div>
+      <label class="field">
+        Password
+        <div class="password">
+          <input id="password" type="password" minlength="6"
+          required autocomplete="current-password">
+          <button id="toggle-password" class="secondary" type="button">Show</button>
+        </div>
+      </label>
 
-<div id="image" class="tool">
-<h2>▧ Image Studio</h2>
-<textarea id="image-prompt" placeholder="Describe the image..."></textarea>
-<button id="image-btn" type="button">Generate image</button>
-<div id="image-result" class="result hidden"></div>
-</div>
-
-<div id="video" class="tool">
-<h2>▶ Video Studio</h2>
-<textarea id="video-prompt" placeholder="Describe your video..."></textarea>
-<div class="row">
-<label>Duration
-<select id="video-duration"><option value="5">5 seconds</option><option value="10">10 seconds</option></select>
-</label>
-<label>Ratio
-<select id="video-ratio"><option>16:9</option><option>9:16</option><option>1:1</option></select>
-</label>
-<label>Resolution
-<select id="video-resolution"><option>720p</option><option>1080p</option></select>
-</label>
-</div>
-<button id="video-btn" type="button">Generate video</button>
-<div id="video-result" class="result hidden"></div>
-<p class="muted">Generation may take time. API usage may incur charges.</p>
-</div>
-
-<div id="audio" class="tool">
-<h2>♫ Audio Studio</h2>
-<textarea id="audio-prompt" placeholder="Enter text for speech..."></textarea>
-<label>Voice
-<select id="audio-speaker">
-<option value="ritu">Ritu</option><option value="arya">Arya</option>
-<option value="amit">Amit</option><option value="shubh">Shubh</option>
-</select>
-</label>
-<label>Language
-<select id="audio-language"><option value="hi-IN">Hindi</option><option value="en-IN">English India</option></select>
-</label>
-<button id="audio-btn" type="button">Generate audio</button>
-<div id="audio-result" class="result hidden"></div>
-</div>
-
-<div id="coding" class="tool">
-<h2>⌘ Coding Studio</h2>
-<textarea id="coding-prompt" placeholder="What do you want to code?"></textarea>
-<button id="coding-btn" type="button">Generate code</button>
-<div id="coding-result" class="result hidden"></div>
-</div>
-
-<div id="research" class="tool">
-<h2>⌕ Research Studio</h2>
-<textarea id="research-prompt" placeholder="Enter a research topic..."></textarea>
-<button id="research-btn" type="button">Start research</button>
-<div id="research-result" class="result hidden"></div>
-<p class="muted">This uses AI chat, not live web browsing.</p>
-</div>
-
-<div id="social" class="tool">
-<h2>◎ Connect Social Media</h2>
-<div class="card"><h3>YouTube</h3><p class="muted">OAuth setup required.</p><button class="social-btn" data-platform="YouTube" type="button">Connect YouTube</button></div>
-<div class="card"><h3>Instagram</h3><p class="muted">Meta OAuth setup required.</p><button class="social-btn" data-platform="Instagram" type="button">Connect Instagram</button></div>
-<div class="card"><h3>Facebook</h3><p class="muted">Meta OAuth setup required.</p><button class="social-btn" data-platform="Facebook" type="button">Connect Facebook</button></div>
-<div id="social-result" class="result">Real account connections need official OAuth configuration. Never enter social passwords here.</div>
-</div>
-
-<div id="projects" class="tool">
-<h2>▤ My Projects</h2>
-<input id="project-name" placeholder="Project name">
-<textarea id="project-content" placeholder="Project notes or generated text"></textarea>
-<button id="save-project" type="button">Save project</button>
-<div id="project-list" class="result">Your saved projects will appear here.</div>
-</div>
-</section>
-<p id="app-message" role="status"></p>
-</section>
-<footer class="muted">© <span id="year"></span> Aidyvlo</footer>
+      <button id="auth-submit" type="submit">Login</button>
+    </form>
+    <p id="auth-message" role="status"></p>
+  </div>
 </main>
+
+<!-- MAIN DASHBOARD -->
+<div id="dashboard" class="app-layout hidden">
+
+  <!-- SIDEBAR -->
+  <aside id="sidebar" class="sidebar">
+    <div class="sidebar-top">
+      <a class="logo" href="#">✦ Aidyvlo</a>
+      <button id="new-chat" type="button" class="sidebar-button">＋ New chat</button>
+    </div>
+
+    <div class="sidebar-section">
+      <p class="sidebar-label">AI TOOLS</p>
+
+      <button class="side-link active" data-tab="chat" type="button">✦ Chat</button>
+      <button class="side-link" data-tab="image" type="button">▧ Image</button>
+      <button class="side-link" data-tab="video" type="button">▶ Video</button>
+      <button class="side-link" data-tab="audio" type="button">♫ Audio</button>
+      <button class="side-link" data-tab="coding" type="button">⌘ Coding</button>
+      <button class="side-link" data-tab="research" type="button">⌕ Research</button>
+    </div>
+
+    <div class="sidebar-section">
+      <p class="sidebar-label">WORKSPACE</p>
+      <button class="side-link" data-tab="projects" type="button">▤ Projects</button>
+      <button class="side-link" data-tab="social" type="button">◎ Social Media</button>
+    </div>
+
+    <div class="sidebar-bottom">
+      <div class="credit-box">
+        App credits: <strong id="credits">—</strong>
+      </div>
+      <div id="user-area">
+        <span id="user-email"></span>
+        <button id="logout" class="side-link logout-button" type="button">↪ Log out</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-area">
+
+    <header class="main-header">
+      <button id="menu-toggle" type="button" class="menu-button">☰</button>
+      <div class="header-title">Aidyvlo AI</div>
+      <span class="header-user" id="welcome">Creator</span>
+    </header>
+
+    <div class="content-area">
+
+      <!-- CHAT -->
+      <section id="chat" class="tool active">
+        <div class="chat-welcome">
+          <h1>What can I help with?</h1>
+          <p>Ask anything. Create something amazing.</p>
+        </div>
+
+        <div id="chat-result" class="result hidden" aria-live="polite"></div>
+
+        <div class="chat-composer">
+          <textarea id="chat-prompt"
+          placeholder="Message Aidyvlo..."
+          rows="3"></textarea>
+
+          <div class="composer-bottom">
+            <span class="muted">AI Chat</span>
+            <button id="chat-btn" type="button">↑ Send</button>
+          </div>
+        </div>
+
+        <p class="muted center">Aidyvlo can make mistakes. Check important information.</p>
+      </section>
+
+      <!-- IMAGE -->
+      <section id="image" class="tool">
+        <h2>▧ Image Studio</h2>
+        <p class="muted">Create images from your imagination.</p>
+        <textarea id="image-prompt" placeholder="Describe the image you want..."></textarea>
+        <button id="image-btn" type="button">Generate image</button>
+        <div id="image-result" class="result hidden"></div>
+      </section>
+
+      <!-- VIDEO -->
+      <section id="video" class="tool">
+        <h2>▶ Video Studio</h2>
+        <p class="muted">Create videos using AI.</p>
+        <textarea id="video-prompt" placeholder="Describe your video..."></textarea>
+
+        <div class="form-row">
+          <label>Duration
+            <select id="video-duration">
+              <option value="5">5 seconds</option>
+              <option value="10">10 seconds</option>
+            </select>
+          </label>
+
+          <label>Ratio
+            <select id="video-ratio">
+              <option value="16:9">16:9</option>
+              <option value="9:16">9:16</option>
+              <option value="1:1">1:1</option>
+            </select>
+          </label>
+
+          <label>Resolution
+            <select id="video-resolution">
+              <option value="720p">720p</option>
+              <option value="1080p">1080p</option>
+            </select>
+          </label>
+        </div>
+
+        <button id="video-btn" type="button">Generate video</button>
+        <div id="video-result" class="result hidden"></div>
+        <p class="muted">Video generation may take time. API usage may incur charges.</p>
+      </section>
+
+      <!-- AUDIO -->
+      <section id="audio" class="tool">
+        <h2>♫ Audio Studio</h2>
+        <textarea id="audio-prompt" placeholder="Enter text for voice generation..."></textarea>
+
+        <label>Voice
+          <select id="audio-speaker">
+            <option value="ritu">Ritu</option>
+            <option value="arya">Arya</option>
+            <option value="amit">Amit</option>
+            <option value="shubh">Shubh</option>
+          </select>
+        </label>
+
+        <label>Language
+          <select id="audio-language">
+            <option value="hi-IN">Hindi</option>
+            <option value="en-IN">English India</option>
+          </select>
+        </label>
+
+        <button id="audio-btn" type="button">Generate audio</button>
+        <div id="audio-result" class="result hidden"></div>
+      </section>
+
+      <!-- CODING -->
+      <section id="coding" class="tool">
+        <h2>⌘ Coding Assistant</h2>
+        <textarea id="coding-prompt" placeholder="What do you want to build?"></textarea>
+        <button id="coding-btn" type="button">Generate code</button>
+        <div id="coding-result" class="result hidden"></div>
+      </section>
+
+      <!-- RESEARCH -->
+      <section id="research" class="tool">
+        <h2>⌕ Research Assistant</h2>
+        <textarea id="research-prompt" placeholder="Enter your research topic..."></textarea>
+        <button id="research-btn" type="button">Start research</button>
+        <div id="research-result" class="result hidden"></div>
+        <p class="muted">Current research mode uses AI chat, not live web browsing.</p>
+      </section>
+
+      <!-- SOCIAL -->
+      <section id="social" class="tool">
+        <h2>◎ Social Media</h2>
+        <div class="card">
+          <h3>YouTube</h3>
+          <p class="muted">Official OAuth setup required.</p>
+          <button class="social-btn" data-platform="YouTube" type="button">Connect YouTube</button>
+        </div>
+        <div class="card">
+          <h3>Instagram</h3>
+          <p class="muted">Official OAuth setup required.</p>
+          <button class="social-btn" data-platform="Instagram" type="button">Connect Instagram</button>
+        </div>
+        <div class="card">
+          <h3>Facebook</h3>
+          <p class="muted">Official OAuth setup required.</p>
+          <button class="social-btn" data-platform="Facebook" type="button">Connect Facebook</button>
+        </div>
+        <div id="social-result" class="result">
+          Social account connections require official authorization setup.
+        </div>
+      </section>
+
+      <!-- PROJECTS -->
+      <section id="projects" class="tool">
+        <h2>▤ My Projects</h2>
+        <input id="project-name" placeholder="Project name">
+        <textarea id="project-content" placeholder="Project notes or generated content"></textarea>
+        <button id="save-project" type="button">Save project</button>
+        <div id="project-list" class="result">Your saved projects will appear here.</div>
+      </section>
+
+      <p id="app-message" role="status"></p>
+    </div>
+  </main>
+</div>
+
+<footer class="muted center">
+  © <span id="year"></span> Aidyvlo
+</footer>
+
 </body>
 </html>

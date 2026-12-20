@@ -413,9 +413,7 @@
         "active",
         section.id === sectionId
       );
-    });
 
-    
     const requestPayload = {
       ...payload,
       request_id: crypto.randomUUID()
@@ -425,11 +423,7 @@
       FUNCTION_NAME,
       { body: requestPayload }
     );
-    
-    if (!sessionData.session) {
-      throw new Error(
-        "Session expire ho gayi. Dobara login karein."
-      );
+      
     }
 
     const requestPayload = {

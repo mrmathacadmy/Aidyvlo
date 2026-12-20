@@ -1,355 +1,196 @@
 
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101322">
-  <title>Aidyvlo — AI Creation Platform</title>
-  <link rel="stylesheet" href="style.css">
-
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js" defer></script>
-
-  <style>
-    .hidden{display:none!important}
-    .password-wrap{position:relative;display:flex;align-items:center}
-    .password-wrap input{width:100%;padding-right:75px}
-    .password-toggle{position:absolute;right:8px;border:0;background:transparent;color:#aaa5ff;padding:8px;cursor:pointer}
-    .studio-nav{display:flex;flex-wrap:wrap;gap:9px;margin:22px 0}
-    .studio-nav button{border:1px solid #34364c;background:#191b2b;color:#fff;border-radius:12px;padding:11px 14px;cursor:pointer}
-    .studio-nav button.active{background:#6d5dfc;border-color:#6d5dfc}
-    .studio-panel{display:none}
-    .studio-panel.active{display:block}
-    .studio-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:18px 0}
-    .studio-card{background:#191b2b;border:1px solid #34364c;border-radius:15px;padding:16px;color:#fff;text-align:left;cursor:pointer}
-    .studio-card strong{display:block;margin:8px 0 4px}
-    .studio-card small{color:#aaa}
-    .studio-icon{font-size:25px}
-    .studio-field{display:block;margin:15px 0}
-    .studio-field input,.studio-field textarea,.studio-field select{width:100%;box-sizing:border-box;margin-top:7px;padding:12px;border:1px solid #45465c;border-radius:10px;background:#111323;color:#fff;font:inherit}
-    .studio-field textarea{min-height:110px;resize:vertical}
-    .studio-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
-    .studio-result{margin-top:18px;padding:15px;border:1px solid #393b54;background:#141628;border-radius:13px;overflow-wrap:anywhere}
-    .studio-result img,.studio-result video{display:block;width:100%;max-height:70vh;object-fit:contain;border-radius:10px;margin-top:10px}
-    .studio-result audio{width:100%;margin-top:12px}
-    .studio-muted{color:#a6a8ba;font-size:13px;line-height:1.6}
-    .social-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
-    .social-card{border:1px solid #383a50;border-radius:14px;padding:17px;background:#191b2b}
-    .social-card button{margin-top:12px}
-    .status-pill{display:inline-block;padding:5px 9px;border-radius:20px;background:#33334b;color:#d9d7ff;font-size:12px}
-    .project-item{padding:12px;border-bottom:1px solid #383a50}
-    .project-item button{margin:5px}
-    .studio-button{border:0;border-radius:10px;padding:12px 17px;background:#7161ff;color:white;font-weight:700;cursor:pointer}
-    .studio-button:disabled{opacity:.5;cursor:not-allowed}
-    .studio-button.secondary{background:#303249}
-    .studio-message{margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-    .studio-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-    .top-user{align-items:center;gap:10px;flex-wrap:wrap}
-    @media(max-width:520px){.studio-nav button{flex:1 1 42%;font-size:13px}.welcome-row{gap:15px}}
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111322">
+<title>Aidyvlo AI Studio</title>
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js?v=20261220" defer></script>
+<style>
+.hidden{display:none!important}
+body{margin:0;background:#101221;color:#f5f5ff;font-family:Arial,sans-serif}
+.shell{max-width:1050px;margin:auto;padding:18px}
+header,.bar,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{font-size:23px;font-weight:bold;color:white;text-decoration:none}
+.panel,.card{background:#1a1d30;border:1px solid #343850;border-radius:16px;padding:18px;margin:14px 0}
+h1 span{color:#9184ff}
+input,textarea,select{box-sizing:border-box;width:100%;padding:13px;border-radius:10px;border:1px solid #484b65;background:#111426;color:white;margin:7px 0 14px}
+textarea{min-height:110px;resize:vertical}
+button{border:0;border-radius:10px;padding:12px 16px;background:#7062ff;color:white;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.55}
+button.secondary,.tab{background:#30334b}
+.tabs,.nav,.grid{display:flex;gap:9px;flex-wrap:wrap;margin:15px 0}
+.nav button{flex:1 1 100px}
+.tab.active,.nav button.active{background:#7062ff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.grid button{min-height:75px}
+.field{display:block;margin:12px 0}
+.password{display:flex;gap:6px}
+.password input{flex:1}
+.password button{margin:7px 0 14px}
+.tool{display:none}
+.tool.active{display:block}
+.result{white-space:pre-wrap;overflow-wrap:anywhere;background:#111426;border:1px solid #393d55;border-radius:10px;padding:13px;margin-top:14px;min-height:20px}
+.result img,.result video{width:100%;max-height:65vh;object-fit:contain}
+.result audio{width:100%}
+.muted{color:#b5b7c8;font-size:13px;line-height:1.5}
+.status{color:#bcb4ff}
+a{color:#c5beff}
+#auth-message,#app-message{white-space:pre-wrap}
+</style>
 </head>
-
 <body>
-  <div class="ambient ambient-one"></div>
-  <div class="ambient ambient-two"></div>
+<main class="shell">
+<header>
+<a class="brand" href="#">✦ Aidyvlo</a>
+<div id="user-area" class="hidden">
+<span id="user-email"></span>
+<button id="logout" class="secondary" type="button">Log out</button>
+</div>
+</header>
 
-  <main class="shell">
-    <header class="topbar">
-      <a class="brand" href="#">
-        <span class="brand-mark">A</span>
-        <span>Aidyvlo</span>
-      </a>
+<section id="auth">
+<div class="panel">
+<h1>Make ideas <span>happen with AI.</span></h1>
+<p class="muted">Your AI creation workspace.</p>
+<div class="tabs">
+<button id="login-tab" class="tab active" type="button">Login</button>
+<button id="signup-tab" class="tab" type="button">Create account</button>
+</div>
+<form id="auth-form">
+<label id="name-field" class="field hidden">Name
+<input id="name" maxlength="60" autocomplete="name">
+</label>
+<label class="field">Email
+<input id="email" type="email" required autocomplete="email">
+</label>
+<label class="field">Password
+<div class="password">
+<input id="password" type="password" minlength="6" required autocomplete="current-password">
+<button id="toggle-password" class="secondary" type="button">Show</button>
+</div>
+</label>
+<button id="auth-submit" type="submit">Login</button>
+</form>
+<p id="auth-message" role="status"></p>
+</div>
+</section>
 
-      <div id="top-user" class="top-user hidden">
-        <span id="top-email"></span>
-        <button id="logout-btn" class="button button-ghost button-small" type="button">Log out</button>
-      </div>
-    </header>
+<section id="dashboard" class="hidden">
+<div class="panel bar">
+<div><h2>Welcome, <span id="welcome">Creator</span></h2><p class="muted">Aidyvlo AI Workspace</p></div>
+<div>App credits: <strong id="credits">—</strong></div>
+</div>
 
-    <!-- AUTHENTICATION -->
-    <section id="auth-view" class="auth-layout">
-      <div class="intro">
-        <div class="eyebrow"><span class="pulse"></span> YOUR CREATIVE AI WORKSPACE</div>
-        <h1>Make ideas<br><span>happen with AI.</span></h1>
-        <p>One workspace for chat, coding, images, videos, audio and creator tools.</p>
-        <div class="intro-pills">
-          <span>✦ AI Chat</span>
-          <span>▧ Images</span>
-          <span>▶ Videos</span>
-          <span>♫ Audio</span>
-        </div>
-      </div>
+<div class="grid">
+<button data-go="chat">✦ AI Chat</button>
+<button data-go="image">▧ Image Studio</button>
+<button data-go="video">▶ Video Studio</button>
+<button data-go="audio">♫ Audio Studio</button>
+<button data-go="coding">⌘ Coding</button>
+<button data-go="research">⌕ Research</button>
+<button data-go="social">◎ Social Media</button>
+<button data-go="projects">▤ Projects</button>
+</div>
 
-      <div class="panel auth-panel">
-        <div class="tabs">
-          <button id="login-tab" class="tab active" type="button">Log in</button>
-          <button id="signup-tab" class="tab" type="button">Create account</button>
-        </div>
+<nav class="nav">
+<button class="active" data-tab="chat">Chat</button>
+<button data-tab="image">Image</button>
+<button data-tab="video">Video</button>
+<button data-tab="audio">Audio</button>
+<button data-tab="coding">Coding</button>
+<button data-tab="research">Research</button>
+<button data-tab="social">Social</button>
+<button data-tab="projects">Projects</button>
+</nav>
 
-        <form id="auth-form">
-          <label id="name-wrap" class="field hidden">
-            Your name
-            <input id="display-name" type="text" maxlength="60" autocomplete="name" placeholder="Your name">
-          </label>
+<section class="panel">
+<div id="chat" class="tool active">
+<h2>✦ AI Chat</h2>
+<textarea id="chat-prompt" placeholder="Ask anything..."></textarea>
+<button id="chat-btn" type="button">Send message</button>
+<div id="chat-result" class="result hidden"></div>
+</div>
 
-          <label class="field">
-            Email address
-            <input id="email" type="email" autocomplete="email" required placeholder="you@example.com">
-          </label>
+<div id="image" class="tool">
+<h2>▧ Image Studio</h2>
+<textarea id="image-prompt" placeholder="Describe the image..."></textarea>
+<button id="image-btn" type="button">Generate image</button>
+<div id="image-result" class="result hidden"></div>
+</div>
 
-          <label class="field">
-            Password
-            <span class="password-wrap">
-              <input id="password" type="password" minlength="6" autocomplete="current-password" required placeholder="At least 6 characters">
-              <button id="password-toggle" class="password-toggle" type="button">Show</button>
-            </span>
-          </label>
+<div id="video" class="tool">
+<h2>▶ Video Studio</h2>
+<textarea id="video-prompt" placeholder="Describe your video..."></textarea>
+<div class="row">
+<label>Duration
+<select id="video-duration"><option value="5">5 seconds</option><option value="10">10 seconds</option></select>
+</label>
+<label>Ratio
+<select id="video-ratio"><option>16:9</option><option>9:16</option><option>1:1</option></select>
+</label>
+<label>Resolution
+<select id="video-resolution"><option>720p</option><option>1080p</option></select>
+</label>
+</div>
+<button id="video-btn" type="button">Generate video</button>
+<div id="video-result" class="result hidden"></div>
+<p class="muted">Generation may take time. API usage may incur charges.</p>
+</div>
 
-          <button id="auth-submit" class="button button-primary full" type="submit">Log in</button>
-        </form>
+<div id="audio" class="tool">
+<h2>♫ Audio Studio</h2>
+<textarea id="audio-prompt" placeholder="Enter text for speech..."></textarea>
+<label>Voice
+<select id="audio-speaker">
+<option value="ritu">Ritu</option><option value="arya">Arya</option>
+<option value="amit">Amit</option><option value="shubh">Shubh</option>
+</select>
+</label>
+<label>Language
+<select id="audio-language"><option value="hi-IN">Hindi</option><option value="en-IN">English India</option></select>
+</label>
+<button id="audio-btn" type="button">Generate audio</button>
+<div id="audio-result" class="result hidden"></div>
+</div>
 
-        <p id="auth-message" class="message" role="status"></p>
-        <p class="fine-print">Keep your password private. Use an email account you control.</p>
-      </div>
-    </section>
+<div id="coding" class="tool">
+<h2>⌘ Coding Studio</h2>
+<textarea id="coding-prompt" placeholder="What do you want to code?"></textarea>
+<button id="coding-btn" type="button">Generate code</button>
+<div id="coding-result" class="result hidden"></div>
+</div>
 
-    <!-- MAIN APP -->
-    <section id="app-view" class="app-view hidden">
+<div id="research" class="tool">
+<h2>⌕ Research Studio</h2>
+<textarea id="research-prompt" placeholder="Enter a research topic..."></textarea>
+<button id="research-btn" type="button">Start research</button>
+<div id="research-result" class="result hidden"></div>
+<p class="muted">This uses AI chat, not live web browsing.</p>
+</div>
 
-      <div class="welcome-row">
-        <div>
-          <div class="eyebrow">AIDYVLO WORKSPACE</div>
-          <h2>Welcome, <span id="welcome-name">creator</span></h2>
-          <p class="muted">Your AI creation platform.</p>
-        </div>
+<div id="social" class="tool">
+<h2>◎ Connect Social Media</h2>
+<div class="card"><h3>YouTube</h3><p class="muted">OAuth setup required.</p><button class="social-btn" data-platform="YouTube" type="button">Connect YouTube</button></div>
+<div class="card"><h3>Instagram</h3><p class="muted">Meta OAuth setup required.</p><button class="social-btn" data-platform="Instagram" type="button">Connect Instagram</button></div>
+<div class="card"><h3>Facebook</h3><p class="muted">Meta OAuth setup required.</p><button class="social-btn" data-platform="Facebook" type="button">Connect Facebook</button></div>
+<div id="social-result" class="result">Real account connections need official OAuth configuration. Never enter social passwords here.</div>
+</div>
 
-        <div class="credit-card">
-          <span class="credit-label">AVAILABLE APP CREDITS</span>
-          <strong id="credit-balance">—</strong>
-          <small>Check generation cost before use</small>
-        </div>
-      </div>
-
-      <!-- FEATURE SHORTCUTS -->
-      <div class="studio-grid">
-        <button class="studio-card" data-open-tool="chat" type="button">
-          <span class="studio-icon">✦</span><strong>AI Chat</strong><small>Ask anything</small>
-        </button>
-        <button class="studio-card" data-open-tool="image" type="button">
-          <span class="studio-icon">▧</span><strong>Image Studio</strong><small>Create images</small>
-        </button>
-        <button class="studio-card" data-open-tool="video" type="button">
-          <span class="studio-icon">▶</span><strong>Video Studio</strong><small>Text to video</small>
-        </button>
-        <button class="studio-card" data-open-tool="audio" type="button">
-          <span class="studio-icon">♫</span><strong>Audio Studio</strong><small>AI voice</small>
-        </button>
-        <button class="studio-card" data-open-tool="coding" type="button">
-          <span class="studio-icon">⌘</span><strong>Coding Studio</strong><small>Code assistant</small>
-        </button>
-        <button class="studio-card" data-open-tool="research" type="button">
-          <span class="studio-icon">⌕</span><strong>Research</strong><small>Research assistant</small>
-        </button>
-        <button class="studio-card" data-open-tool="social" type="button">
-          <span class="studio-icon">◎</span><strong>Social Media</strong><small>Connect accounts</small>
-        </button>
-        <button class="studio-card" data-open-tool="projects" type="button">
-          <span class="studio-icon">▤</span><strong>My Projects</strong><small>Save your work</small>
-        </button>
-      </div>
-
-      <nav class="studio-nav" aria-label="Aidyvlo tools">
-        <button class="tool-tab active" data-tool="chat" type="button">✦ Chat</button>
-        <button class="tool-tab" data-tool="image" type="button">▧ Image</button>
-        <button class="tool-tab" data-tool="video" type="button">▶ Video</button>
-        <button class="tool-tab" data-tool="audio" type="button">♫ Audio</button>
-        <button class="tool-tab" data-tool="coding" type="button">⌘ Coding</button>
-        <button class="tool-tab" data-tool="research" type="button">⌕ Research</button>
-        <button class="tool-tab" data-tool="social" type="button">◎ Social</button>
-        <button class="tool-tab" data-tool="projects" type="button">▤ Projects</button>
-      </nav>
-
-      <section class="panel workspace">
-
-        <!-- CHAT -->
-        <div id="chat-tool" class="studio-panel active">
-          <div class="studio-heading">
-            <h3>✦ AI Chat</h3><span class="status-pill">AI assistant</span>
-          </div>
-          <p class="studio-muted">Ask questions, brainstorm ideas and get help with your work.</p>
-          <label class="studio-field">Your prompt
-            <textarea id="chat-prompt" maxlength="10000" placeholder="Ask Aidyvlo anything..."></textarea>
-          </label>
-          <button id="chat-generate" class="studio-button" type="button">Send message</button>
-          <div id="chat-result" class="studio-result hidden" aria-live="polite"></div>
-        </div>
-
-        <!-- IMAGE -->
-        <div id="image-tool" class="studio-panel">
-          <div class="studio-heading">
-            <h3>▧ Image Studio</h3><span class="status-pill">2 app credits / request</span>
-          </div>
-          <p class="studio-muted">Describe the image you want to generate.</p>
-          <label class="studio-field">Image prompt
-            <textarea id="image-prompt" maxlength="10000" placeholder="A cinematic landscape with mountains and a beautiful sunset..."></textarea>
-          </label>
-          <button id="image-generate" class="studio-button" type="button">Generate image</button>
-          <div id="image-result" class="studio-result hidden" aria-live="polite"></div>
-        </div>
-
-        <!-- VIDEO -->
-        <div id="video-tool" class="studio-panel">
-          <div class="studio-heading">
-            <h3>▶ Video Studio</h3><span class="status-pill">10 app credits / request*</span>
-          </div>
-          <p class="studio-muted">Create a video from a text description. Video generation may take some time.</p>
-
-          <label class="studio-field">Describe your video
-            <textarea id="video-prompt" maxlength="5000" placeholder="A cinematic drone shot flying over a green mountain valley at sunrise..."></textarea>
-          </label>
-
-          <div class="studio-row">
-            <label class="studio-field">Duration
-              <select id="video-duration">
-                <option value="5">5 seconds</option>
-                <option value="10">10 seconds</option>
-              </select>
-            </label>
-
-            <label class="studio-field">Aspect ratio
-              <select id="video-ratio">
-                <option value="16:9">16:9 Landscape</option>
-                <option value="9:16">9:16 Portrait</option>
-                <option value="1:1">1:1 Square</option>
-              </select>
-            </label>
-
-            <label class="studio-field">Resolution
-              <select id="video-resolution">
-                <option value="720p">720p</option>
-                <option value="1080p">1080p</option>
-              </select>
-            </label>
-          </div>
-
-          <button id="video-generate" class="studio-button" type="button">Generate video</button>
-          <div id="video-result" class="studio-result hidden" aria-live="polite"></div>
-          <p class="studio-muted">*App credits are Aidyvlo credits, not the provider's API price. Actual API usage may incur charges.</p>
-        </div>
-
-        <!-- AUDIO -->
-        <div id="audio-tool" class="studio-panel">
-          <div class="studio-heading">
-            <h3>♫ Audio Studio</h3><span class="status-pill">2 app credits / request*</span>
-          </div>
-          <p class="studio-muted">Convert your text into spoken audio.</p>
-
-          <label class="studio-field">Text for voice generation
-            <textarea id="audio-prompt" maxlength="5000" placeholder="Namaste! Welcome to Aidyvlo, your creative AI workspace."></textarea>
-          </label>
-
-          <div class="studio-row">
-            <label class="studio-field">Voice
-              <select id="audio-speaker">
-                <option value="ritu">Ritu</option>
-                <option value="arya">Arya</option>
-                <option value="amit">Amit</option>
-                <option value="shubh">Shubh</option>
-              </select>
-            </label>
-            <label class="studio-field">Language
-              <select id="audio-language">
-                <option value="hi-IN">Hindi</option>
-                <option value="en-IN">English (India)</option>
-              </select>
-            </label>
-          </div>
-
-          <button id="audio-generate" class="studio-button" type="button">Generate audio</button>
-          <div id="audio-result" class="studio-result hidden" aria-live="polite"></div>
-          <p class="studio-muted">*App credits are Aidyvlo credits, not the provider's API price.</p>
-        </div>
-
-        <!-- CODING -->
-        <div id="coding-tool" class="studio-panel">
-          <h3>⌘ Coding Studio</h3>
-          <p class="studio-muted">Ask AI to explain, debug or write code. This uses the AI Chat backend.</p>
-          <label class="studio-field">What do you want to build?
-            <textarea id="coding-prompt" maxlength="10000" placeholder="Create a responsive HTML, CSS and JavaScript website..."></textarea>
-          </label>
-          <button id="coding-generate" class="studio-button" type="button">Generate code</button>
-          <div id="coding-result" class="studio-result hidden" aria-live="polite"></div>
-        </div>
-
-        <!-- RESEARCH -->
-        <div id="research-tool" class="studio-panel">
-          <h3>⌕ Research Studio</h3>
-          <p class="studio-muted">Ask for structured explanations, summaries and research plans. This uses the AI Chat backend and does not perform live web browsing.</p>
-          <label class="studio-field">Research topic
-            <textarea id="research-prompt" maxlength="10000" placeholder="Explain renewable energy technologies and compare their advantages..."></textarea>
-          </label>
-          <button id="research-generate" class="studio-button" type="button">Start research</button>
-          <div id="research-result" class="studio-result hidden" aria-live="polite"></div>
-        </div>
-
-        <!-- SOCIAL -->
-        <div id="social-tool" class="studio-panel">
-          <h3>◎ Social Media Connections</h3>
-          <p class="studio-muted">Connect creator accounts using the official authorization flow. Never enter your social media password into Aidyvlo.</p>
-
-          <div class="social-grid">
-            <div class="social-card">
-              <h3>▶ YouTube</h3>
-              <p class="studio-muted">Channel connection and publishing integration.</p>
-              <span class="status-pill">OAuth setup required</span><br>
-              <button class="studio-button secondary social-connect" data-platform="youtube" type="button">Connect YouTube</button>
-            </div>
-
-            <div class="social-card">
-              <h3>◎ Instagram</h3>
-              <p class="studio-muted">Professional account integration.</p>
-              <span class="status-pill">OAuth setup required</span><br>
-              <button class="studio-button secondary social-connect" data-platform="instagram" type="button">Connect Instagram</button>
-            </div>
-
-            <div class="social-card">
-              <h3>f Facebook</h3>
-              <p class="studio-muted">Page connection and publishing integration.</p>
-              <span class="status-pill">OAuth setup required</span><br>
-              <button class="studio-button secondary social-connect" data-platform="facebook" type="button">Connect Facebook</button>
-            </div>
-          </div>
-
-          <div id="social-message" class="studio-result">
-            To activate these connections, configure the relevant Google/Meta developer apps, OAuth redirect URLs and secure server-side token handling.
-          </div>
-        </div>
-
-        <!-- PROJECTS -->
-        <div id="projects-tool" class="studio-panel">
-          <h3>▤ My Projects</h3>
-          <p class="studio-muted">Save prompts and generated text to your private project list.</p>
-
-          <label class="studio-field">Project name
-            <input id="project-name" maxlength="100" placeholder="My new project">
-          </label>
-
-          <label class="studio-field">Project content
-            <textarea id="project-content" maxlength="20000" placeholder="Paste your notes, prompt or generated text here..."></textarea>
-          </label>
-
-          <button id="project-save" class="studio-button" type="button">Save project</button>
-          <div id="projects-list" class="studio-result" aria-live="polite">Loading projects...</div>
-        </div>
-
-      </section>
-
-      <p id="app-message" class="message studio-message" role="status"></p>
-      <p class="fine-print">Review AI-generated content before publishing or relying on it. API generation may incur costs.</p>
-    </section>
-
-    <footer>© <span id="year"></span> Aidyvlo <span>•</span> Create responsibly.</footer>
-  </main>
+<div id="projects" class="tool">
+<h2>▤ My Projects</h2>
+<input id="project-name" placeholder="Project name">
+<textarea id="project-content" placeholder="Project notes or generated text"></textarea>
+<button id="save-project" type="button">Save project</button>
+<div id="project-list" class="result">Your saved projects will appear here.</div>
+</div>
+</section>
+<p id="app-message" role="status"></p>
+</section>
+<footer class="muted">© <span id="year"></span> Aidyvlo</footer>
+</main>
 </body>
 </html>

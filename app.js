@@ -415,21 +415,17 @@
       );
     });
 
-    showMessage("app-message", "");
-  }
+    
+    const requestPayload = {
+      ...payload,
+      request_id: crypto.randomUUID()
+    };
 
-  async function callAI(payload) {
-    if (!db || !currentUser) {
-      throw new Error("Please login first.");
-    }
-
-    const {
-      data: sessionData,
-      error: sessionError
-    } = await db.auth.getSession();
-
-    if (sessionError) throw sessionError;
-
+    const { data, error } = await db.functions.invoke(
+      FUNCTION_NAME,
+      { body: requestPayload }
+    );
+    
     if (!sessionData.session) {
       throw new Error(
         "Session expire ho gayi. Dobara login karein."

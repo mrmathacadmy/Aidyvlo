@@ -1,3 +1,4 @@
+
 (() => {
   "use strict";
 
@@ -15,6 +16,7 @@
   const $ = id => document.getElementById(id);
   const show = id => $(id)?.classList.remove("hidden");
   const hide = id => $(id)?.classList.add("hidden");
+
   const setText = (id, value) => {
     const el = $(id);
     if (el) el.textContent = String(value ?? "");
@@ -27,22 +29,35 @@
   function friendlyError(error) {
     const message = String(error?.message || error || "Unknown error");
     const lower = message.toLowerCase();
-    if (lower.includes("invalid login credentials")) return "Email ya password galat hai.";
-    if (lower.includes("email not confirmed")) return "Email confirm karein, phir login karein.";
-    if (lower.includes("user already registered")) return "Account pehle se registered hai. Login karein.";
-    if (lower.includes("failed to fetch")) return "Internet connection ya Supabase server check karein.";
+
+    if (lower.includes("invalid login credentials"))
+      return "Email ya password galat hai.";
+
+    if (lower.includes("email not confirmed"))
+      return "Email confirm karein, phir login karein.";
+
+    if (lower.includes("user already registered"))
+      return "Account pehle se registered hai. Login karein.";
+
+    if (lower.includes("failed to fetch"))
+      return "Internet connection ya Supabase server check karein.";
+
     return message;
   }
 
   function setButtonBusy(id, state, busyLabel = "Please wait...") {
     const button = $(id);
     if (!button) return;
+
     if (state) {
-      if (!button.dataset.oldLabel) button.dataset.oldLabel = button.textContent;
+      if (!button.dataset.oldLabel)
+        button.dataset.oldLabel = button.textContent;
+
       button.disabled = true;
       button.textContent = busyLabel;
     } else {
       button.disabled = false;
+
       if (button.dataset.oldLabel) {
         button.textContent = button.dataset.oldLabel;
         delete button.dataset.oldLabel;
@@ -52,12 +67,23 @@
 
   function setAuthMode(mode) {
     authMode = mode;
+
     $("login-tab")?.classList.toggle("active", mode === "login");
     $("signup-tab")?.classList.toggle("active", mode === "signup");
     $("name-field")?.classList.toggle("hidden", mode !== "signup");
-    setText("auth-submit", mode === "signup" ? "Create account" : "Login");
+
+    setText(
+      "auth-submit",
+      mode === "signup" ? "Create account" : "Login"
+    );
+
     const password = $("password");
-    if (password) password.autocomplete = mode === "signup" ? "new-password" : "current-password";
+
+    if (password) {
+      password.autocomplete =
+        mode === "signup" ? "new-password" : "current-password";
+    }
+
     showMessage("auth-message", "");
   }
 
@@ -65,19 +91,29 @@
     currentUser = null;
     activeChatId = null;
     chatMessages = [];
+
     hide("dashboard");
     show("auth");
+
     renderMessages();
   }
 
   function openDashboard(user) {
     if (!user) return;
+
     currentUser = user;
+
     hide("auth");
     show("dashboard");
-    const displayName = user.user_metadata?.display_name || user.email?.split("@")[0] || "Creator";
+
+    const displayName =
+      user.user_metadata?.display_name ||
+      user.email?.split("@")[0] ||
+      "Creator";
+
     setText("welcome", displayName);
     setText("user-email", user.email || "");
+
     navigate("chat");
     loadCredits();
     loadChatHistory();
@@ -94,7 +130,9 @@
     $("toggle-password")?.addEventListener("click", () => {
       const input = $("password");
       if (!input) return;
+
       const reveal = input.type === "password";
+
       input.type = reveal ? "text" : "password";
       setText("toggle-password", reveal ? "Hide" : "Show");
     });
@@ -103,9 +141,17 @@
     $("logout")?.addEventListener("click", handleLogout);
     $("new-chat")?.addEventListener("click", newChat);
 
-    $("menu-toggle")?.addEventListener("click", () => $("sidebar")?.classList.toggle("open"));
-    $("sidebar-close")?.addEventListener("click", () => $("sidebar")?.classList.remove("open"));
-    $("profile-menu")?.addEventListener("click", () => $("sidebar")?.classList.toggle("open"));
+    $("menu-toggle")?.addEventListener("click", () =>
+      $("sidebar")?.classList.toggle("open")
+    );
+
+    $("sidebar-close")?.addEventListener("click", () =>
+      $("sidebar")?.classList.remove("open")
+    );
+
+    $("profile-menu")?.addEventListener("click", () =>
+      $("sidebar")?.classList.toggle("open")
+    );
 
     $("plus-button")?.addEventListener("click", event => {
       event.stopPropagation();
@@ -118,39 +164,75 @@
         hide("plus-menu");
       });
     });
+
     document.querySelectorAll("[data-back-chat]").forEach(button => {
       button.addEventListener("click", () => navigate("chat"));
     });
+
     document.querySelectorAll("[data-suggestion]").forEach(button => {
       button.addEventListener("click", () => {
         const input = $("chat-prompt");
-        if (input) { input.value = button.dataset.suggestion || ""; input.focus(); }
+
+        if (input) {
+          input.value = button.dataset.suggestion || "";
+          input.focus();
+        }
       });
     });
 
     $("chat-btn")?.addEventListener("click", sendChat);
+
     $("chat-prompt")?.addEventListener("keydown", event => {
-      if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); sendChat(); }
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendChat();
+      }
     });
-    $("image-btn")?.addEventListener("click", () => generateMedia("image"));
-    $("video-btn")?.addEventListener("click", () => generateMedia("video"));
-    $("audio-btn")?.addEventListener("click", () => generateMedia("audio"));
+
+    $("image-btn")?.addEventListener("click", () =>
+      generateMedia("image")
+    );
+
+    $("video-btn")?.addEventListener("click", () =>
+      generateMedia("video")
+    );
+
+    $("audio-btn")?.addEventListener("click", () =>
+      generateMedia("audio")
+    );
+
     $("coding-btn")?.addEventListener("click", generateCode);
     $("research-btn")?.addEventListener("click", research);
-    $("save-platform")?.addEventListener("click", () => savePlatform($("platform-name")?.value || ""));
+
+    $("save-platform")?.addEventListener("click", () =>
+      savePlatform($("platform-name")?.value || "")
+    );
+
     $("platform-name")?.addEventListener("keydown", event => {
-      if (event.key === "Enter") { event.preventDefault(); savePlatform($("platform-name").value); }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        savePlatform($("platform-name").value);
+      }
     });
-    $("add-platform-open")?.addEventListener("click", () => navigate("social"));
+
+    $("add-platform-open")?.addEventListener("click", () =>
+      navigate("social")
+    );
+
     $("save-project")?.addEventListener("click", saveProject);
 
     document.addEventListener("click", event => {
       const menu = $("plus-menu");
-      if (menu && !menu.contains(event.target) && event.target !== $("plus-button")) hide("plus-menu");
+
+      if (
+        menu &&
+        !menu.contains(event.target) &&
+        event.target !== $("plus-button")
+      ) {
+        hide("plus-menu");
+      }
     });
 
-    // Attach form and UI listeners before checking the Supabase SDK.
-    // This keeps Show/Hide and form feedback working even if the CDN is blocked.
     if (!window.supabase?.createClient) {
       showMessage(
         "auth-message",
@@ -160,24 +242,40 @@
     }
 
     try {
-      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
-      });
+      db = window.supabase.createClient(
+        SUPABASE_URL,
+        SUPABASE_KEY,
+        {
+          auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: true
+          }
+        }
+      );
     } catch (error) {
       showMessage("auth-message", friendlyError(error));
       return;
     }
 
     db.auth.onAuthStateChange((event, session) => {
-      if (session?.user) openDashboard(session.user);
-      else if (event === "SIGNED_OUT") closeDashboard();
+      if (session?.user) {
+        openDashboard(session.user);
+      } else if (event === "SIGNED_OUT") {
+        closeDashboard();
+      }
     });
 
     try {
       const { data, error } = await db.auth.getSession();
+
       if (error) throw error;
-      if (data.session?.user) openDashboard(data.session.user);
-      else closeDashboard();
+
+      if (data.session?.user) {
+        openDashboard(data.session.user);
+      } else {
+        closeDashboard();
+      }
     } catch (error) {
       showMessage("auth-message", friendlyError(error));
     }
@@ -185,13 +283,17 @@
 
   async function handleAuth(event) {
     event.preventDefault();
+
     if (!db || busy) {
-      if (!db) showMessage("auth-message", "Supabase load nahi hua. Page refresh karein.");
+      if (!db) {
+        showMessage("auth-message", "Supabase load nahi hua. Page refresh karein.");
+      }
       return;
     }
 
     const emailInput = $("email");
     const passwordInput = $("password");
+
     const email = emailInput?.value.trim() || "";
     const password = passwordInput?.value || "";
     const name = $("name")?.value.trim() || "";
@@ -200,47 +302,83 @@
       showMessage("auth-message", "Email aur password dono bharein.");
       return;
     }
+
     if (password.length < 6) {
-      showMessage("auth-message", "Password kam se kam 6 characters ka hona chahiye.");
+      showMessage(
+        "auth-message",
+        "Password kam se kam 6 characters ka hona chahiye."
+      );
       return;
     }
+
     if (authMode === "signup" && !name) {
-      showMessage("auth-message", "Account banane ke liye apna naam likhein.");
+      showMessage(
+        "auth-message",
+        "Account banane ke liye apna naam likhein."
+      );
       return;
     }
 
     busy = true;
-    setButtonBusy("auth-submit", true, authMode === "signup" ? "Creating..." : "Logging in...");
-    showMessage("auth-message", authMode === "signup" ? "Account create ho raha hai..." : "Login ho raha hai...");
+
+    setButtonBusy(
+      "auth-submit",
+      true,
+      authMode === "signup" ? "Creating..." : "Logging in..."
+    );
+
+    showMessage(
+      "auth-message",
+      authMode === "signup"
+        ? "Account create ho raha hai..."
+        : "Login ho raha hai..."
+    );
 
     try {
       let result;
+
       if (authMode === "signup") {
         result = await db.auth.signUp({
           email,
           password,
-          options: { data: { display_name: name } }
+          options: {
+            data: { display_name: name }
+          }
         });
       } else {
-        result = await db.auth.signInWithPassword({ email, password });
+        result = await db.auth.signInWithPassword({
+          email,
+          password
+        });
       }
+
       if (result.error) throw result.error;
 
       if (result.data?.session?.user) {
         openDashboard(result.data.session.user);
         showMessage("app-message", "Login successful.");
       } else if (authMode === "signup") {
-        showMessage("auth-message", "Account create ho gaya. Email confirmation maange to inbox check karein.");
+        showMessage(
+          "auth-message",
+          "Account create ho gaya. Email confirmation maange to inbox check karein."
+        );
       } else {
-        showMessage("auth-message", "Login session nahi mili. Dobara try karein.");
+        showMessage(
+          "auth-message",
+          "Login session nahi mili. Dobara try karein."
+        );
       }
     } catch (error) {
       showMessage("auth-message", friendlyError(error));
-      // Keep email/password values so the user can correct and retry.
     } finally {
       busy = false;
+
       setButtonBusy("auth-submit", false);
-      setText("auth-submit", authMode === "signup" ? "Create account" : "Login");
+
+      setText(
+        "auth-submit",
+        authMode === "signup" ? "Create account" : "Login"
+      );
     }
   }
 
@@ -282,7 +420,9 @@
     }
 
     if (!globalThis.crypto?.randomUUID) {
-      throw new Error("Secure UUID support nahi mila. HTTPS par website kholein.");
+      throw new Error(
+        "Secure UUID support nahi mila. HTTPS par website kholein."
+      );
     }
 
     const requestPayload = {
@@ -313,7 +453,9 @@
     }
 
     if (data.success === false) {
-      throw new Error(data.error || data.message || "AI request failed.");
+      throw new Error(
+        data.error || data.message || "AI request failed."
+      );
     }
 
     if (data.balance !== undefined) {
@@ -336,125 +478,86 @@
         .maybeSingle();
 
       if (error) throw error;
+
       setText("credits", data?.balance ?? 0);
     } catch (error) {
       console.error("Credits load error:", error);
     }
   }
-
+  
   async function sendChat() {
     const input = $("chat-prompt");
-    const prompt = input?.value.trim() || "";
+    const prompt = input?.value.trim();
+
     if (!prompt || busy) return;
 
     if (!currentUser) {
-      showMessage("auth-message", "Chat use karne ke liye login karein.");
-      return;
+      return showMessage("app-message", "Please login first.");
     }
 
-    input.value = "";
-    addMessage("user", prompt);
     busy = true;
+    input.value = "";
+
+    chatMessages.push({
+      role: "user",
+      content: prompt
+    });
+
+    renderMessages();
     setButtonBusy("chat-btn", true, "Sending...");
 
-    const pendingId = addMessage("assistant", "Soch raha hoon...");
+    const thread = $("chat-thread");
+    const loading = document.createElement("div");
+
+    loading.className = "chat-bubble assistant";
+    loading.textContent = "Aidyvlo is thinking...";
+    loading.id = "chat-loading";
+
+    thread?.appendChild(loading);
 
     try {
       const data = await callAI({
         action: "chat",
-        prompt,
-        chat_id: activeChatId
+        prompt
       });
 
-      const answer = data.reply || data.response || data.output || "Koi response nahi mila.";
-      updateMessage(pendingId, answer);
-      if (data.chat_id) activeChatId = data.chat_id;
-      await saveChatMessage("user", prompt);
-      await saveChatMessage("assistant", answer);
-      loadChatHistory();
+      const answer =
+        data.result ??
+        data.reply ??
+        data.text ??
+        data.output ??
+        data.content ??
+        data.choices?.[0]?.message?.content ??
+        "Koi response nahi mila.";
+
+      $("chat-loading")?.remove();
+
+      chatMessages.push({
+        role: "assistant",
+        content: String(answer)
+      });
+
+      renderMessages();
+      await saveChat();
+
     } catch (error) {
-      updateMessage(pendingId, "Error: " + friendlyError(error));
+      $("chat-loading")?.remove();
+
+      chatMessages.push({
+        role: "assistant",
+        content: "Error: " + friendlyError(error)
+      });
+
+      renderMessages();
+
+      showMessage(
+        "app-message",
+        friendlyError(error)
+      );
+
     } finally {
       busy = false;
       setButtonBusy("chat-btn", false);
-    }
-  }
-
-  function addMessage(role, content) {
-    const id = "msg-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7);
-    chatMessages.push({ id, role, content });
-    renderMessages();
-    return id;
-  }
-
-  function updateMessage(id, content) {
-    const item = chatMessages.find(message => message.id === id);
-    if (item) item.content = content;
-    renderMessages();
-  }
-
-  function renderMessages() {
-    const container = $("chat-messages");
-    if (!container) return;
-
-    container.innerHTML = "";
-
-    if (!chatMessages.length) {
-      const empty = document.createElement("div");
-      empty.className = "empty-chat";
-      empty.textContent = "Aidyvlo mein aapka swagat hai. Aaj kya banana ya poochhna chahte hain?";
-      container.appendChild(empty);
-      return;
-    }
-
-    chatMessages.forEach(message => {
-      const row = document.createElement("div");
-      row.className = "message " + message.role;
-      const bubble = document.createElement("div");
-      bubble.className = "message-bubble";
-      bubble.textContent = message.content;
-      row.appendChild(bubble);
-      container.appendChild(row);
-    });
-
-    container.scrollTop = container.scrollHeight;
-  }
-
-  async function saveChatMessage(role, content) {
-    if (!db || !currentUser) return;
-
-    try {
-      const { error } = await db.from("aidyvlo_chat_history").insert({
-        user_id: currentUser.id,
-        chat_id: activeChatId,
-        role,
-        content
-      });
-      if (error) throw error;
-    } catch (error) {
-      console.error("Chat save error:", error);
-    }
-  }
-        loadCredits();
-    }
-
-    return data;
-  }
-
-  async function loadCredits() {
-    if (!db || !currentUser) return;
-
-    try {
-      const { data, error } = await db
-        .from("aidyvlo_credit_wallets")
-        .select("balance")
-        .eq("user_id", currentUser.id)
-        .maybeSingle();
-
-      if (error) throw error;
-      setText("credits", data?.balance ?? "—");
-    } catch (error) {
-      console.warn("Credits:", error.message);
     }
   }
 
@@ -487,43 +590,52 @@
   async function saveChat() {
     if (!db || !currentUser || !chatMessages.length) return;
 
-    const firstUser = chatMessages.find(
-      item => item.role === "user"
-    );
+    try {
+      const firstUser = chatMessages.find(
+        item => item.role === "user"
+      );
 
-    const title = (
-      firstUser?.content || "New Chat"
-    ).slice(0, 60);
+      const title = (
+        firstUser?.content || "New Chat"
+      ).slice(0, 60);
 
-    if (activeChatId) {
-      const { error } = await db
-        .from("aidyvlo_chat_history")
-        .update({
-          title,
-          messages: chatMessages,
-          updated_at: new Date().toISOString()
-        })
-        .eq("id", activeChatId)
-        .eq("user_id", currentUser.id);
+      if (activeChatId) {
+        const { error } = await db
+          .from("aidyvlo_chat_history")
+          .update({
+            title,
+            messages: chatMessages,
+            updated_at: new Date().toISOString()
+          })
+          .eq("id", activeChatId)
+          .eq("user_id", currentUser.id);
 
-      if (error) throw error;
-    } else {
-      const { data, error } = await db
-        .from("aidyvlo_chat_history")
-        .insert({
-          user_id: currentUser.id,
-          title,
-          messages: chatMessages
-        })
-        .select("id")
-        .single();
+        if (error) throw error;
 
-      if (error) throw error;
+      } else {
+        const { data, error } = await db
+          .from("aidyvlo_chat_history")
+          .insert({
+            user_id: currentUser.id,
+            title,
+            messages: chatMessages
+          })
+          .select("id")
+          .single();
 
-      activeChatId = data.id;
+        if (error) throw error;
+
+        activeChatId = data.id;
+      }
+
+      await loadChatHistory();
+
+    } catch (error) {
+      showMessage(
+        "app-message",
+        "Chat save error: " + friendlyError(error)
+      );
     }
-
-    await loadChatHistory();
   }
 
   async function loadChatHistory() {
@@ -557,7 +669,6 @@
         const button = document.createElement("button");
 
         button.type = "button";
-
         button.className =
           "history-item" +
           (item.id === activeChatId ? " active" : "");
@@ -582,6 +693,7 @@
 
         box.appendChild(button);
       });
+
     } catch (error) {
       showMessage(
         "app-message",
@@ -607,87 +719,6 @@
     loadChatHistory();
   }
 
-  async function sendChat() {
-    const input = $("chat-prompt");
-    const prompt = input?.value.trim();
-
-    if (!prompt || busy) return;
-
-    if (!currentUser) {
-      return showMessage(
-        "app-message",
-        "Please login first."
-      );
-    }
-
-    busy = true;
-    input.value = "";
-
-    chatMessages.push({
-      role: "user",
-      content: prompt
-    });
-
-    renderMessages();
-
-    setButtonBusy("chat-btn", true, "…");
-
-    const thread = $("chat-thread");
-
-    const loading = document.createElement("div");
-
-    loading.className = "chat-bubble assistant";
-    loading.textContent = "Aidyvlo is thinking...";
-    loading.id = "chat-loading";
-
-    thread?.appendChild(loading);
-
-    try {
-      const data = await callAI({
-        action: "chat",
-        prompt
-      });
-
-      const answer =
-        data.result ??
-        data.text ??
-        data.output ??
-        data.content ??
-        data.choices?.[0]?.message?.content ??
-        JSON.stringify(data);
-
-      $("chat-loading")?.remove();
-
-      chatMessages.push({
-        role: "assistant",
-        content: String(answer)
-      });
-
-      renderMessages();
-
-      await saveChat();
-
-      showMessage("app-message", "Chat saved.");
-    } catch (error) {
-      $("chat-loading")?.remove();
-
-      chatMessages.push({
-        role: "assistant",
-        content: "Error: " + friendlyError(error)
-      });
-
-      renderMessages();
-
-      showMessage(
-        "app-message",
-        friendlyError(error)
-      );
-    } finally {
-      busy = false;
-      setButtonBusy("chat-btn", false);
-    }
-  }
-
   function renderMediaResult(targetId, data) {
     const output = $(targetId);
     if (!output) return;
@@ -707,9 +738,11 @@
       if (/\.(mp4|webm)(\?|$)/i.test(url)) {
         element = document.createElement("video");
         element.controls = true;
+
       } else if (/\.(mp3|wav|ogg|m4a)(\?|$)/i.test(url)) {
         element = document.createElement("audio");
         element.controls = true;
+
       } else {
         element = document.createElement("img");
         element.alt = "Generated image";
@@ -719,6 +752,7 @@
       element.style.maxWidth = "100%";
 
       output.appendChild(element);
+
     } else {
       const pre = document.createElement("pre");
 
@@ -774,16 +808,19 @@
         "app-message",
         type + " request complete."
       );
+
     } catch (error) {
       showMessage(
         "app-message",
         type + " error: " + friendlyError(error)
       );
+
     } finally {
       busy = false;
       setButtonBusy(buttonId, false);
     }
   }
+  
   async function runTextTool(
     prompt,
     resultId,
@@ -820,11 +857,13 @@
         JSON.stringify(data);
 
       setText(resultId, answer);
+
     } catch (error) {
       setText(
         resultId,
         "Error: " + friendlyError(error)
       );
+
     } finally {
       busy = false;
       setButtonBusy(buttonId, false);
@@ -877,6 +916,7 @@
       const remove = document.createElement("button");
       remove.type = "button";
       remove.textContent = "×";
+
       remove.setAttribute(
         "aria-label",
         "Remove " + platform.name
@@ -987,11 +1027,13 @@
       showMessage("app-message", "Project saved.");
 
       await loadProjects();
+
     } catch (error) {
       showMessage(
         "app-message",
         "Project save error: " + friendlyError(error)
       );
+
     } finally {
       setButtonBusy("save-project", false);
     }
@@ -1035,6 +1077,7 @@
         item.append(heading, body);
         list.appendChild(item);
       });
+
     } catch (error) {
       showMessage(
         "app-message",
@@ -1043,7 +1086,7 @@
     }
   }
 
-  // Script initialization
+  // Start application
   if (document.readyState === "loading") {
     document.addEventListener(
       "DOMContentLoaded",

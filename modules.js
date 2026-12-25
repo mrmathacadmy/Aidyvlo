@@ -163,6 +163,7 @@
         modulePreferences[active.id]=next;
         try { localStorage.setItem("aidyvlo_module_settings_"+active.id,JSON.stringify(next)); status.textContent="Settings saved on this device for this browser."; }
         catch(_) { status.textContent="Settings applied for this page session."; }
+        recordModuleHistory(active.id,active.name,"Settings updated",JSON.stringify(next),{settings:next},"updated");
       });
       try { const stored=JSON.parse(localStorage.getItem("aidyvlo_module_settings_"+active.id)||"null"); if(stored) {modulePreferences[active.id]=stored; extra.querySelectorAll("select[data-preference]").forEach(el=>{if(stored[el.dataset.preference])el.value=stored[el.dataset.preference];});} } catch(_) {}
       extra.append(save,status);

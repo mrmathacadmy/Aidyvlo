@@ -34,34 +34,89 @@
     {id:"doctor",name:"AIDoctor Report Assistant",group:"Build & Test",desc:"Explain app error logs and diagnostic reports.",action:"chat",prefix:"Analyze the supplied software logs or report. Give possible causes, confidence and safe debugging steps.\n\n"},
     {id:"social",name:"Social Media Studio",group:"Creator Tools",desc:"Prepare platform-specific drafts and publishing checklists. Real account publishing is not connected yet.",action:"chat",prefix:"Create platform-specific social content drafts and a publishing checklist. Do not claim to connect accounts or publish.\n\n"}
   ];
-  let client = null, user = null, active = null, running = false;
+  let client = null, user = null, active = null, activeOperation = "Use", running = false;
   const $ = id => document.getElementById(id);
   const escapeText = value => String(value ?? "");
   function navigate(id) {
     document.querySelectorAll(".tool").forEach(el => el.classList.toggle("active", el.id === id));
     window.scrollTo({top:0,behavior:"smooth"});
   }
+  const MODULE_OPERATIONS = [
+    {id:"use",label:"Open / Use",icon:"↗",hint:"Use this AI module for a new task."},
+    {id:"add",label:"Add / Create",icon:"＋",hint:"Create or add something related to this module."},
+    {id:"view",label:"View / Manage",icon:"◉",hint:"Review or organize existing information."},
+    {id:"edit",label:"Edit / Change",icon:"✎",hint:"Describe exactly what should be changed."},
+    {id:"delete",label:"Delete / Remove",icon:"−",hint:"Describe what should be removed. No data is deleted automatically."},
+    {id:"settings",label:"Settings",icon:"⚙",hint:"Plan settings and configuration changes."},
+    {id:"history",label:"History",icon:"◷",hint:"Ask for a summary or review of previous work you provide."}
+  ];
+
   function renderModules() {
     const grid=$("module-grid"); if(!grid) return;
     grid.replaceChildren();
+    grid.className = "module-sidebar-list";
     const groups=[...new Set(MODULES.map(m=>m.group))];
     groups.forEach(group=>{
-      const heading=document.createElement("h3"); heading.className="module-group-title"; heading.textContent=group; grid.appendChild(heading);
-      const row=document.createElement("div"); row.className="module-group-grid";
+      const heading=document.createElement("h3");
+      heading.className="module-group-title";
+      heading.textContent=group;
+      grid.appendChild(heading);
       MODULES.filter(m=>m.group===group).forEach(m=>{
-        const card=document.createElement("button"); card.type="button"; card.className="module-card";
-        const title=document.createElement("strong"); title.textContent=m.name;
-        const desc=document.createElement("span"); desc.textContent=m.desc;
-        card.append(title,desc); card.addEventListener("click",()=>openModule(m.id)); row.appendChild(card);
+        const item=document.createElement("div");
+        item.className="module-nav-item";
+        item.dataset.moduleId=m.id;
+
+        const row=document.createElement("div");
+        row.className="module-nav-row";
+        const name=document.createElement("button");
+        name.type="button";
+        name.className="module-nav-name";
+        name.textContent=m.name;
+        name.addEventListener("click",()=>openModule(m.id,"use"));
+        const toggle=document.createElement("button");
+        toggle.type="button";
+        toggle.className="module-expand";
+        toggle.textContent="+";
+        toggle.setAttribute("aria-label","Show "+m.name+" features");
+        toggle.setAttribute("aria-expanded","false");
+        const sub=document.createElement("div");
+        sub.className="module-subfeatures hidden";
+        MODULE_OPERATIONS.forEach(op=>{
+          const action=document.createElement("button");
+          action.type="button";
+          action.className="module-subfeature";
+          action.innerHTML = "";
+          const symbol=document.createElement("span");
+          symbol.className="module-subfeature-icon";
+          symbol.textContent=op.icon;
+          const label=document.createElement("span");
+          label.textContent=op.label;
+          action.append(symbol,label);
+          action.addEventListener("click",()=>openModule(m.id,op.id));
+          sub.appendChild(action);
+        });
+        toggle.addEventListener("click",()=>{
+          const willOpen=sub.classList.contains("hidden");
+          sub.classList.toggle("hidden",!willOpen);
+          toggle.textContent=willOpen?"−":"+";
+          toggle.setAttribute("aria-expanded",String(willOpen));
+          toggle.setAttribute("aria-label",(willOpen?"Hide ":"Show ")+m.name+" features");
+        });
+        row.append(name,toggle);
+        item.append(row,sub);
+        grid.appendChild(item);
       });
-      grid.appendChild(row);
     });
   }
-  function openModule(id) {
+
+  function openModule(id, operation="use") {
     active=MODULES.find(m=>m.id===id); if(!active) return;
-    $("module-title").textContent=active.name;
-    $("module-description").textContent=active.desc;
+    const selected=MODULE_OPERATIONS.find(op=>op.id===operation)||MODULE_OPERATIONS[0];
+    activeOperation=selected.id;
+    $("module-title").textContent=active.name+" · "+selected.label;
+    $("module-description").textContent=active.desc+" "+selected.hint;
     $("module-prompt").value="";
+    $("module-prompt").placeholder="Describe the exact task for "+active.name+"...";
     $("module-output").replaceChildren(); $("module-output").classList.add("hidden");
     $("module-extra").replaceChildren();
     if(active.action==="video") {
@@ -69,9 +124,16 @@
       const select=document.createElement("select"); select.id="module-duration";
       [5,10].forEach(n=>{const o=document.createElement("option");o.value=String(n);o.textContent=n+" seconds";select.appendChild(o);}); label.appendChild(select); $("module-extra").appendChild(label);
     }
+    const note=document.createElement("p");
+    note.className="module-action-note";
+    note.textContent=selected.id==="delete"
+      ? "Safety: this sends a removal request to the AI for guidance. It does not delete account data, files or posts."
+      : "This action runs as an AI request. Actual changes to external accounts or stored records need a separate authorized integration.";
+    $("module-extra").appendChild(note);
     $("module-workspace").classList.remove("hidden");
-    $("module-run").textContent=active.action==="chat"?"Run Module":"Generate "+active.name;
+    $("module-run").textContent=active.action==="chat"?"Run "+selected.label:"Generate "+active.name;
     $("module-prompt").focus();
+    if(window.matchMedia("(max-width: 700px)").matches) $("module-workspace").scrollIntoView({behavior:"smooth",block:"start"});
   }
   function renderOutput(data) {
     const out=$("module-output"); out.replaceChildren();
@@ -95,15 +157,17 @@
     running=true; const btn=$("module-run"); btn.disabled=true; btn.textContent="Working...";
     const out=$("module-output"); out.textContent="Aidyvlo is working..."; out.classList.remove("hidden");
     try {
-      const payload={action:active.action,prompt,request_id:crypto.randomUUID()};
-      if(active.prefix) payload.prompt=active.prefix+prompt;
+      const operationLabel=(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label;
+      const operationContext="Selected module: "+active.name+"\\nSelected action: "+operationLabel+"\\nUser task: ";
+      const payload={action:active.action,prompt:operationContext+prompt,request_id:crypto.randomUUID()};
+      if(active.prefix) payload.prompt=active.prefix+operationContext+prompt;
       if(active.action==="video") payload.duration=$("module-duration")?.value||"5";
       const {data,error}=await client.functions.invoke("aidyvlo-ai",{body:payload});
       if(error) {let msg=error.message;try{const detail=await error.context?.json();msg=detail?.error||detail?.message||msg;}catch(_){} throw new Error(msg);}
       if(!data||data.success===false) throw new Error(data?.error||"No response from AI service.");
       renderOutput(data);
     } catch(e) {out.textContent="Error: "+(e?.message||String(e));}
-    finally {running=false;btn.disabled=false;btn.textContent=active.action==="chat"?"Run Module":"Generate "+active.name;}
+    finally {running=false;btn.disabled=false;btn.textContent=active.action==="chat"?"Run "+(MODULE_OPERATIONS.find(op=>op.id===activeOperation)?.label||"Module"):"Generate "+active.name;}
   }
   async function saveSchedule() {
     const status=$("schedule-message");

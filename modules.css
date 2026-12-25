@@ -16,3 +16,15 @@
 .automation-row strong{font-size:12px;overflow-wrap:anywhere}
 .automation-row span{line-height:1.5;overflow-wrap:anywhere}
 @media(max-width:600px){.automation-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Manual content planner */
+.content-plan-form{margin:14px 0 20px;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fcfbff}
+.content-plan-form h4{margin:0 0 12px}
+.content-plan-form .field{display:block;margin:10px 0;font-size:12px;font-weight:600}
+.content-plan-form input,.content-plan-form textarea,.content-plan-form select{display:block;width:100%;margin-top:6px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text);font:inherit}
+.content-plan-form textarea{resize:vertical;min-height:75px}
+.content-plan-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.content-plan-form button{margin-top:8px}
+#content-plan-message{font-size:12px;line-height:1.5;margin:10px 0 0}
+@media(max-width:600px){.content-plan-meta{grid-template-columns:1fr}}

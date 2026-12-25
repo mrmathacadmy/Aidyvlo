@@ -35,7 +35,6 @@
     {id:"social",name:"Social Media Studio",group:"Creator Tools",desc:"Prepare platform-specific drafts and publishing checklists. Real account publishing is not connected yet.",action:"chat",prefix:"Create platform-specific social content drafts and a publishing checklist. Do not claim to connect accounts or publish.\n\n"}
   ];
   let client = null, user = null, active = null, activeOperation = "use", running = false;
-  const moduleHistory = [];
   const modulePreferences = {};
   const $ = id => document.getElementById(id);
   const escapeText = value => String(value ?? "");
@@ -115,7 +114,7 @@
     });
   }
 
-  function openModule(id, operation="use") {
+  async function openModule(id, operation="use") {
     active=MODULES.find(m=>m.id===id); if(!active) return;
     const selected=MODULE_OPERATIONS.find(op=>op.id===operation)||MODULE_OPERATIONS[0];
     activeOperation=selected.id;
@@ -140,7 +139,11 @@
     intro.textContent=selected.hint;
     extra.appendChild(intro);
 
-    if(selected.id==="settings") {
+    if(active.id==="commerce" && selected.id!=="settings" && selected.id!=="history") {
+      prompt.classList.add("hidden");
+      run.classList.add("hidden");
+      await renderCommerceWorkspace(selected.id);
+    } else if(selected.id==="settings") {
       prompt.classList.add("hidden");
       run.classList.add("hidden");
       const prefs=modulePreferences[active.id]||{language:"Hindi",detail:"Detailed",tone:"Clear and simple"};
@@ -166,19 +169,7 @@
     } else if(selected.id==="history") {
       prompt.classList.add("hidden");
       run.classList.add("hidden");
-      const entries=moduleHistory.filter(item=>item.moduleId===active.id);
-      const list=document.createElement("div"); list.className="module-history-list";
-      if(!entries.length) {
-        const empty=document.createElement("p"); empty.className="module-action-note"; empty.textContent="No completed requests for this module in this page session yet."; list.appendChild(empty);
-      } else {
-        entries.slice().reverse().forEach(item=>{
-          const card=document.createElement("article"); card.className="module-history-item";
-          const title=document.createElement("strong"); title.textContent=item.action+" · "+item.time;
-          const detail=document.createElement("p"); detail.textContent=item.prompt;
-          card.append(title,detail); list.appendChild(card);
-        });
-      }
-      extra.appendChild(list);
+      await renderPersistentHistory(active.id,extra);
     } else {
       const label=document.createElement("label"); label.className="field module-task-label";
       label.textContent=selected.id==="use"?"Your question or task":selected.id==="add"?"What should be created or added?":selected.id==="view"?"What should be viewed or managed?":selected.id==="edit"?"What should be changed?":"What exactly should be removed?";
@@ -202,6 +193,158 @@
     if(selected.id==="use"||selected.id==="add"||selected.id==="view"||selected.id==="edit"||selected.id==="delete") prompt.focus();
     if(window.matchMedia("(max-width: 700px)").matches) workspace.scrollIntoView({behavior:"smooth",block:"start"});
   }
+
+  async function recordModuleHistory(moduleId,moduleName,action,prompt,result={},status="completed") {
+    if(!client||!user) return;
+    try {
+      const safeResult = typeof result === "string" ? {text:result.slice(0,10000)} : result;
+      const {error}=await client.from("aidyvlo_module_history").insert({
+        user_id:user.id,module_id:moduleId,module_name:moduleName,action,
+        prompt:String(prompt||"").slice(0,5000),result:safeResult||{},status
+      });
+      if(error) throw error;
+    } catch(error) {
+      console.warn("Aidyvlo history save failed:",error.message||error);
+    }
+  }
+
+  async function renderPersistentHistory(moduleId,host) {
+    const list=document.createElement("div"); list.className="module-history-list";
+    host.appendChild(list);
+    if(!client||!user){list.textContent="Please log in to view saved history.";return;}
+    list.textContent="Loading saved history...";
+    const {data,error}=await client.from("aidyvlo_module_history")
+      .select("id,action,prompt,result,status,created_at")
+      .eq("user_id",user.id).eq("module_id",moduleId)
+      .order("created_at",{ascending:false}).limit(100);
+    list.replaceChildren();
+    if(error){list.textContent="History could not load: "+error.message+" (check the Supabase SQL migration).";return;}
+    if(!data?.length){list.textContent="No saved history for this module yet.";return;}
+    data.forEach(item=>{
+      const card=document.createElement("article");card.className="module-history-item";
+      const title=document.createElement("strong");
+      title.textContent=(item.action||"Action")+" · "+new Date(item.created_at).toLocaleString()+" · "+(item.status||"completed");
+      const detail=document.createElement("p");detail.textContent=item.prompt||"No prompt saved.";
+      card.append(title,detail);
+      const resultText=item.result?.text||item.result?.summary||"";
+      if(resultText){const result=document.createElement("p");result.textContent="Result: "+String(resultText).slice(0,1200);card.appendChild(result);}
+      list.appendChild(card);
+    });
+  }
+
+  function commerceField(labelText,name,type="text",value="",required=false) {
+    const label=document.createElement("label");label.className="field commerce-field";label.textContent=labelText;
+    const input=document.createElement(type==="textarea"?"textarea":"input");
+    if(type!=="textarea") input.type=type;
+    input.name=name;input.value=value??"";input.required=required;
+    if(type==="number"){input.min="0";input.step=name==="price"?"0.01":"1";}
+    label.appendChild(input);return {label,input};
+  }
+
+  async function loadCommerceProducts() {
+    const {data,error}=await client.from("aidyvlo_commerce_products")
+      .select("*").eq("user_id",user.id).order("created_at",{ascending:false});
+    if(error) throw error;
+    return data||[];
+  }
+
+  async function renderCommerceWorkspace(operation) {
+    const host=$("module-extra");
+    const status=document.createElement("p");status.className="module-action-note";status.setAttribute("aria-live","polite");
+    const list=document.createElement("div");list.className="commerce-product-list";
+    host.append(status,list);
+    const showStatus=(message,isError=false)=>{status.textContent=message;status.classList.toggle("error",isError);};
+    const refresh=async()=>{
+      list.replaceChildren();showStatus("Loading your products...");
+      try {
+        const products=await loadCommerceProducts();
+        showStatus(products.length+" product(s) in your catalog.");
+        if(!products.length){list.textContent="No products yet. Choose Add / Create to add your first product.";return;}
+        products.forEach(product=>{
+          const card=document.createElement("article");card.className="commerce-product-card";
+          if(product.image_url){const img=document.createElement("img");img.src=product.image_url;img.alt=product.name;img.loading="lazy";card.appendChild(img);}
+          const info=document.createElement("div");info.className="commerce-product-info";
+          const name=document.createElement("strong");name.textContent=product.name;
+          const meta=document.createElement("p");meta.textContent="₹"+Number(product.price).toFixed(2)+" · Stock: "+product.stock+(product.sku?" · SKU: "+product.sku:"");
+          const desc=document.createElement("p");desc.textContent=product.description||product.category||"";
+          info.append(name,meta,desc);card.appendChild(info);
+          if(operation==="edit"||operation==="delete"){
+            const actions=document.createElement("div");actions.className="commerce-product-actions";
+            const button=document.createElement("button");button.type="button";button.className=operation==="delete"?"secondary-btn commerce-delete":"secondary-btn";button.textContent=operation==="delete"?"Delete":"Edit";
+            button.addEventListener("click",()=>operation==="delete"?deleteProduct(product):showProductForm(product));
+            actions.appendChild(button);card.appendChild(actions);
+          }
+          list.appendChild(card);
+        });
+      }catch(error){showStatus("Could not load products: "+error.message+" Run the Supabase migration and check permissions.",true);}
+    };
+    const showProductForm=(product=null)=>{
+      list.replaceChildren();
+      const form=document.createElement("form");form.className="commerce-product-form";
+      const heading=document.createElement("h4");heading.textContent=product?"Edit product":"Add new product";form.appendChild(heading);
+      const fields=[
+        commerceField("Product name","name","text",product?.name||"",true),
+        commerceField("SKU (optional)","sku","text",product?.sku||""),
+        commerceField("Price (INR ₹)","price","number",product?.price??"",true),
+        commerceField("Stock quantity","stock","number",product?.stock??0,true),
+        commerceField("Category","category","text",product?.category||""),
+        commerceField("Description","description","textarea",product?.description||"")
+      ];
+      fields.forEach(field=>form.appendChild(field.label));
+      const imageField=commerceField("Product image (JPG, PNG or WebP; max 5 MB)","image","file");
+      imageField.input.accept="image/jpeg,image/png,image/webp";
+      form.appendChild(imageField.label);
+      if(product?.image_url){const preview=document.createElement("img");preview.src=product.image_url;preview.alt="Current product image";preview.className="commerce-image-preview";form.appendChild(preview);}
+      const submit=document.createElement("button");submit.type="submit";submit.className="primary";submit.textContent=product?"Save changes":"Add product";
+      const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary-btn";cancel.textContent="Cancel";cancel.addEventListener("click",refresh);
+      form.append(submit,cancel);
+      form.addEventListener("submit",async event=>{
+        event.preventDefault();submit.disabled=true;showStatus("Saving product...");
+        try{
+          const values=Object.fromEntries(fields.map(field=>[field.input.name,field.input.value]));
+          const price=Number(values.price),stock=Number(values.stock);
+          if(!Number.isFinite(price)||price<0||!Number.isInteger(stock)||stock<0)throw new Error("Enter a valid non-negative price and whole-number stock.");
+          let image_path=product?.image_path||null,image_url=product?.image_url||null;
+          const file=imageField.input.files?.[0];
+          if(file){
+            if(file.size>5*1024*1024)throw new Error("Image must be 5 MB or smaller.");
+            if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw new Error("Use JPG, PNG or WebP image.");
+            image_path=user.id+"/"+crypto.randomUUID()+"."+file.name.split(".").pop().toLowerCase();
+            const upload=await client.storage.from("aidyvlo-products").upload(image_path,file,{upsert:false,contentType:file.type});
+            if(upload.error)throw upload.error;
+            image_url=client.storage.from("aidyvlo-products").getPublicUrl(image_path).data.publicUrl;
+          }
+          const payload={user_id:user.id,name:values.name.trim(),sku:values.sku.trim()||null,price,currency:"INR",stock,category:values.category.trim(),description:values.description.trim(),image_path,image_url,updated_at:new Date().toISOString()};
+          let saved;
+          if(product){
+            const result=await client.from("aidyvlo_commerce_products").update(payload).eq("id",product.id).eq("user_id",user.id).select("id,name").single();
+            if(result.error)throw result.error;saved=result.data;
+          }else{
+            const result=await client.from("aidyvlo_commerce_products").insert(payload).select("id,name").single();
+            if(result.error)throw result.error;saved=result.data;
+          }
+          await recordModuleHistory("commerce","E-commerce Product Studio",product?"Edit product":"Add product",values.name,{product_id:saved.id,name:saved.name,price,stock},product?"updated":"created");
+          showStatus(product?"Product updated.":"Product added successfully.");
+          await refresh();
+        }catch(error){showStatus("Save failed: "+error.message,true);}
+        finally{submit.disabled=false;}
+      });
+      list.appendChild(form);showStatus(product?"Update product details.":"Enter product details to add it to your catalog.");
+    };
+    const deleteProduct=async product=>{
+      if(!window.confirm("Delete product '"+product.name+"' from your catalog? This cannot be undone."))return;
+      showStatus("Deleting product...");
+      try{
+        const {error}=await client.from("aidyvlo_commerce_products").delete().eq("id",product.id).eq("user_id",user.id);
+        if(error)throw error;
+        await recordModuleHistory("commerce","E-commerce Product Studio","Delete product",product.name,{product_id:product.id,name:product.name},"deleted");
+        await refresh();
+      }catch(error){showStatus("Delete failed: "+error.message,true);}
+    };
+    if(operation==="add")showProductForm();
+    else if(operation==="edit"||operation==="delete"||operation==="view"||operation==="use")await refresh();
+  }
+
   function renderOutput(data) {
     const out=$("module-output"); out.replaceChildren();
     const url=data?.url||data?.image_url||data?.video_url||data?.audio_url||data?.data?.url;
@@ -234,8 +377,11 @@
       if(error) {let msg=error.message;try{const detail=await error.context?.json();msg=detail?.error||detail?.message||msg;}catch(_){} throw new Error(msg);}
       if(!data||data.success===false) throw new Error(data?.error||"No response from AI service.");
       renderOutput(data);
-      moduleHistory.push({moduleId:active.id,action:(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,time:new Date().toLocaleString()});
-    } catch(e) {out.textContent="Error: "+(e?.message||String(e));}
+      await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{text:String(data?.result??data?.reply??data?.text??data?.output??"Request completed").slice(0,10000)},"completed");
+    } catch(e) {
+      out.textContent="Error: "+(e?.message||String(e));
+      await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{error:e?.message||String(e)},"failed");
+    }
     finally {running=false;btn.disabled=false;btn.textContent=activeOperation==="use"?"Start "+active.name:(MODULE_OPERATIONS.find(op=>op.id===activeOperation)?.label||"Run")+" · "+active.name;}
   }
   async function saveSchedule() {

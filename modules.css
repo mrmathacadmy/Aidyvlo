@@ -69,3 +69,5 @@
 .module-history-item{padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff}
 .module-history-item strong{font-size:12px}
 .module-history-item p{font-size:12px;line-height:1.5;color:var(--muted);margin:6px 0 0;overflow-wrap:anywhere}
+
+.module-sub-description{margin:7px 8px 9px;padding:9px 10px;border-radius:8px;background:#f1edfb;color:var(--muted);font-size:11px;line-height:1.55}

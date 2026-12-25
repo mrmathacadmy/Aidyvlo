@@ -34,7 +34,9 @@
     {id:"doctor",name:"AIDoctor Report Assistant",group:"Build & Test",desc:"Explain app error logs and diagnostic reports.",action:"chat",prefix:"Analyze the supplied software logs or report. Give possible causes, confidence and safe debugging steps.\n\n"},
     {id:"social",name:"Social Media Studio",group:"Creator Tools",desc:"Prepare platform-specific drafts and publishing checklists. Real account publishing is not connected yet.",action:"chat",prefix:"Create platform-specific social content drafts and a publishing checklist. Do not claim to connect accounts or publish.\n\n"}
   ];
-  let client = null, user = null, active = null, activeOperation = "Use", running = false;
+  let client = null, user = null, active = null, activeOperation = "use", running = false;
+  const moduleHistory = [];
+  const modulePreferences = {};
   const $ = id => document.getElementById(id);
   const escapeText = value => String(value ?? "");
   function navigate(id) {
@@ -113,27 +115,88 @@
     active=MODULES.find(m=>m.id===id); if(!active) return;
     const selected=MODULE_OPERATIONS.find(op=>op.id===operation)||MODULE_OPERATIONS[0];
     activeOperation=selected.id;
+    const workspace=$("module-workspace");
+    const extra=$("module-extra");
+    const prompt=$("module-prompt");
+    const run=$("module-run");
     $("module-title").textContent=active.name+" · "+selected.label;
-    $("module-description").textContent=active.desc+" "+selected.hint;
-    $("module-prompt").value="";
-    $("module-prompt").placeholder="Describe the exact task for "+active.name+"...";
+    $("module-description").textContent=active.desc;
+    prompt.value="";
+    prompt.placeholder="Describe what you want to "+selected.label.toLowerCase()+" in "+active.name+"...";
     $("module-output").replaceChildren(); $("module-output").classList.add("hidden");
-    $("module-extra").replaceChildren();
-    if(active.action==="video") {
-      const label=document.createElement("label"); label.className="field"; label.textContent="Duration";
-      const select=document.createElement("select"); select.id="module-duration";
-      [5,10].forEach(n=>{const o=document.createElement("option");o.value=String(n);o.textContent=n+" seconds";select.appendChild(o);}); label.appendChild(select); $("module-extra").appendChild(label);
+    extra.replaceChildren();
+    prompt.classList.remove("hidden");
+    run.classList.remove("hidden");
+    const heading=document.createElement("h4");
+    heading.className="module-operation-heading";
+    heading.textContent=selected.label;
+    extra.appendChild(heading);
+    const intro=document.createElement("p");
+    intro.className="module-operation-intro";
+    intro.textContent=selected.hint;
+    extra.appendChild(intro);
+
+    if(selected.id==="settings") {
+      prompt.classList.add("hidden");
+      run.classList.add("hidden");
+      const prefs=modulePreferences[active.id]||{language:"Hindi",detail:"Detailed",tone:"Clear and simple"};
+      const makeSelect=(labelText,key,options)=>{
+        const label=document.createElement("label"); label.className="field module-setting-field"; label.textContent=labelText;
+        const select=document.createElement("select");
+        options.forEach(value=>{const option=document.createElement("option");option.value=value;option.textContent=value;select.appendChild(option);});
+        select.value=prefs[key]; select.dataset.preference=key; label.appendChild(select); extra.appendChild(label);
+      };
+      makeSelect("Response language","language",["Hindi","English","Hinglish"]);
+      makeSelect("Response detail","detail",["Short","Detailed","Step by step"]);
+      makeSelect("Response style","tone",["Clear and simple","Professional","Creative"]);
+      const save=document.createElement("button"); save.type="button"; save.className="primary-btn module-settings-save"; save.textContent="Save module settings";
+      const status=document.createElement("p"); status.className="module-action-note"; status.setAttribute("aria-live","polite");
+      save.addEventListener("click",()=>{
+        const next={}; extra.querySelectorAll("select[data-preference]").forEach(el=>next[el.dataset.preference]=el.value);
+        modulePreferences[active.id]=next;
+        try { localStorage.setItem("aidyvlo_module_settings_"+active.id,JSON.stringify(next)); status.textContent="Settings saved on this device for this browser."; }
+        catch(_) { status.textContent="Settings applied for this page session."; }
+      });
+      try { const stored=JSON.parse(localStorage.getItem("aidyvlo_module_settings_"+active.id)||"null"); if(stored) {modulePreferences[active.id]=stored; extra.querySelectorAll("select[data-preference]").forEach(el=>{if(stored[el.dataset.preference])el.value=stored[el.dataset.preference];});} } catch(_) {}
+      extra.append(save,status);
+    } else if(selected.id==="history") {
+      prompt.classList.add("hidden");
+      run.classList.add("hidden");
+      const entries=moduleHistory.filter(item=>item.moduleId===active.id);
+      const list=document.createElement("div"); list.className="module-history-list";
+      if(!entries.length) {
+        const empty=document.createElement("p"); empty.className="module-action-note"; empty.textContent="No completed requests for this module in this page session yet."; list.appendChild(empty);
+      } else {
+        entries.slice().reverse().forEach(item=>{
+          const card=document.createElement("article"); card.className="module-history-item";
+          const title=document.createElement("strong"); title.textContent=item.action+" · "+item.time;
+          const detail=document.createElement("p"); detail.textContent=item.prompt;
+          card.append(title,detail); list.appendChild(card);
+        });
+      }
+      extra.appendChild(list);
+    } else {
+      const label=document.createElement("label"); label.className="field module-task-label";
+      label.textContent=selected.id==="use"?"Your question or task":selected.id==="add"?"What should be created or added?":selected.id==="view"?"What should be viewed or managed?":selected.id==="edit"?"What should be changed?":"What exactly should be removed?";
+      extra.insertBefore(label, prompt);
+      label.appendChild(prompt);
+      const note=document.createElement("p");
+      note.className="module-action-note";
+      note.textContent=selected.id==="delete"
+        ? "Safety: this prepares removal guidance only. It does not delete account data, files or posts."
+        : "This is an AI-assisted request. Actual changes to stored records, files or connected accounts require a separately authorized integration and confirmation.";
+      extra.appendChild(note);
+      if(active.action==="video") {
+        const durationLabel=document.createElement("label"); durationLabel.className="field"; durationLabel.textContent="Video duration";
+        const select=document.createElement("select"); select.id="module-duration";
+        [5,10].forEach(n=>{const o=document.createElement("option");o.value=String(n);o.textContent=n+" seconds";select.appendChild(o);});
+        durationLabel.appendChild(select); extra.appendChild(durationLabel);
+      }
+      run.textContent=selected.id==="use"?"Start "+active.name:selected.label+" · "+active.name;
     }
-    const note=document.createElement("p");
-    note.className="module-action-note";
-    note.textContent=selected.id==="delete"
-      ? "Safety: this sends a removal request to the AI for guidance. It does not delete account data, files or posts."
-      : "This action runs as an AI request. Actual changes to external accounts or stored records need a separate authorized integration.";
-    $("module-extra").appendChild(note);
-    $("module-workspace").classList.remove("hidden");
-    $("module-run").textContent=active.action==="chat"?"Run "+selected.label:"Generate "+active.name;
-    $("module-prompt").focus();
-    if(window.matchMedia("(max-width: 700px)").matches) $("module-workspace").scrollIntoView({behavior:"smooth",block:"start"});
+    workspace.classList.remove("hidden");
+    if(selected.id==="use"||selected.id==="add"||selected.id==="view"||selected.id==="edit"||selected.id==="delete") prompt.focus();
+    if(window.matchMedia("(max-width: 700px)").matches) workspace.scrollIntoView({behavior:"smooth",block:"start"});
   }
   function renderOutput(data) {
     const out=$("module-output"); out.replaceChildren();
@@ -152,6 +215,7 @@
   async function runModule() {
     if(running||!active) return;
     if(!user||!client){$("module-output").textContent="Please log in first.";$("module-output").classList.remove("hidden");return;}
+    if(activeOperation==="settings"||activeOperation==="history") return;
     const prompt=$("module-prompt").value.trim();
     if(!prompt){$("module-prompt").focus();return;}
     running=true; const btn=$("module-run"); btn.disabled=true; btn.textContent="Working...";
@@ -166,8 +230,9 @@
       if(error) {let msg=error.message;try{const detail=await error.context?.json();msg=detail?.error||detail?.message||msg;}catch(_){} throw new Error(msg);}
       if(!data||data.success===false) throw new Error(data?.error||"No response from AI service.");
       renderOutput(data);
+      moduleHistory.push({moduleId:active.id,action:(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,time:new Date().toLocaleString()});
     } catch(e) {out.textContent="Error: "+(e?.message||String(e));}
-    finally {running=false;btn.disabled=false;btn.textContent=active.action==="chat"?"Run "+(MODULE_OPERATIONS.find(op=>op.id===activeOperation)?.label||"Module"):"Generate "+active.name;}
+    finally {running=false;btn.disabled=false;btn.textContent=activeOperation==="use"?"Start "+active.name:(MODULE_OPERATIONS.find(op=>op.id===activeOperation)?.label||"Run")+" · "+active.name;}
   }
   async function saveSchedule() {
     const status=$("schedule-message");

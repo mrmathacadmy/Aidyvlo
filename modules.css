@@ -55,3 +55,17 @@
   .module-sidebar-list{max-height:none;overflow:visible}
   .modules-page>.module-workspace{margin-top:0}
 }
+
+
+/* Dedicated module action workspaces */
+.module-operation-heading{font:700 15px 'Space Grotesk';margin:14px 0 5px;color:var(--text)}
+.module-operation-intro{font-size:12px;line-height:1.6;color:var(--muted);margin:0 0 12px}
+.module-task-label{display:block;font-size:12px;font-weight:650;margin:12px 0}
+.module-task-label textarea{display:block;width:100%;box-sizing:border-box;margin-top:8px}
+.module-setting-field{display:block;font-size:12px;font-weight:650;margin:12px 0}
+.module-setting-field select{display:block;width:100%;box-sizing:border-box;margin-top:7px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text)}
+.module-settings-save{margin:12px 0;padding:11px 15px;border:0;border-radius:9px;background:var(--purple2);color:#fff;font-weight:650}
+.module-history-list{display:flex;flex-direction:column;gap:9px;margin-top:12px}
+.module-history-item{padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.module-history-item strong{font-size:12px}
+.module-history-item p{font-size:12px;line-height:1.5;color:var(--muted);margin:6px 0 0;overflow-wrap:anywhere}

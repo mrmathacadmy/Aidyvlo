@@ -28,3 +28,30 @@
 .content-plan-form button{margin-top:8px}
 #content-plan-message{font-size:12px;line-height:1.5;margin:10px 0 0}
 @media(max-width:600px){.content-plan-meta{grid-template-columns:1fr}}
+
+
+/* Expandable All Modules navigation */
+.modules-page{display:grid;grid-template-columns:minmax(205px,.82fr) minmax(0,1.65fr);column-gap:16px;row-gap:12px;align-items:start}
+.modules-page>.back-chat,.modules-page>.modules-heading,.modules-page>.schedule-card{grid-column:1/-1}
+.modules-page>.module-sidebar-list{grid-column:1;grid-row:3}
+.modules-page>.module-workspace{grid-column:2;grid-row:3;margin-top:0;min-width:0}
+.module-sidebar-list{display:flex;flex-direction:column;gap:5px;padding:13px;border:1px solid var(--line);border-radius:14px;background:#fff;max-height:72vh;overflow-y:auto}
+.module-sidebar-list .module-group-title{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin:13px 4px 5px}
+.module-sidebar-list .module-group-title:first-child{margin-top:2px}
+.module-nav-item{border:1px solid #eeeaf5;border-radius:10px;overflow:hidden;background:#fff}
+.module-nav-row{display:flex;align-items:center;gap:6px;min-height:43px}
+.module-nav-name{flex:1;min-width:0;text-align:left;padding:11px 9px;border:0;background:transparent;color:var(--text);font-size:12px;font-weight:650;overflow-wrap:anywhere}
+.module-expand{width:36px;height:36px;flex:0 0 36px;margin-right:4px;border:1px solid var(--line);border-radius:9px;background:#f7f4ff;color:var(--purple2);font-size:21px;font-weight:600;line-height:1}
+.module-nav-item:has(.module-subfeatures:not(.hidden)){border-color:var(--purple2);background:#fcfaff}
+.module-subfeatures{display:flex;flex-direction:column;gap:4px;padding:4px 8px 9px 15px}
+.module-subfeature{display:flex;align-items:center;gap:9px;width:100%;padding:8px 9px;text-align:left;border:0;border-radius:8px;background:#f8f7fb;color:var(--text);font-size:11px}
+.module-subfeature:hover{background:#eee9ff}
+.module-subfeature-icon{width:19px;text-align:center;color:var(--purple2);font-size:14px}
+.module-action-note{font-size:11px;line-height:1.6;color:var(--muted);padding:10px;border-radius:9px;background:#f7f5ff}
+.modules-page>.schedule-card{margin-top:8px}
+@media(max-width:700px){
+  .modules-page{display:flex;flex-direction:column;gap:10px}
+  .modules-page>.module-sidebar-list,.modules-page>.module-workspace,.modules-page>.schedule-card{width:100%;box-sizing:border-box}
+  .module-sidebar-list{max-height:none;overflow:visible}
+  .modules-page>.module-workspace{margin-top:0}
+}

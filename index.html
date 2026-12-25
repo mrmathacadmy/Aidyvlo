@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#171525">
   <title>Aidyvlo — AI for Everything</title>
   <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="modules.css?v=1">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     if (!window.supabase) {
@@ -13,6 +14,7 @@
     }
   </script>
   <script src="app.js?v=20261220-5" defer></script>
+  <script src="modules.js?v=1" defer></script>
 </head>
 <body>
   <div class="ambient ambient-one"></div>
@@ -62,6 +64,7 @@
       <div class="side-label social-label">YOUR PLATFORMS</div>
       <div id="saved-platforms" class="platform-list"></div>
       <button id="add-platform-open" class="side-link" type="button">＋ Add social platform</button>
+      <button id="all-modules-open" class="side-link" type="button">✦ All AI Modules</button>
       <div class="side-bottom">
         <div class="credit-mini">Credits <strong id="credits">—</strong></div>
         <div class="profile-row">
@@ -173,6 +176,30 @@
           <textarea id="project-content" placeholder="Project notes or generated text"></textarea>
           <button id="save-project" class="primary" type="button">Save Project</button>
           <div id="project-list" class="result">Your saved projects will appear here.</div>
+        </section>
+        <section id="modules" class="tool tool-page modules-page">
+          <button class="back-chat" data-back-chat type="button">← Back to Chat</button>
+          <div class="modules-heading"><div><span class="eyebrow">AIDYVLO UNIFIED WORKSPACE</span><h2>All AI Modules</h2><p class="muted">One workspace for creation, research, productivity and business tools.</p></div></div>
+          <div id="module-grid" class="module-grid"></div>
+          <div id="module-workspace" class="module-workspace hidden">
+            <div class="module-workspace-head"><div><h3 id="module-title">AI Module</h3><p id="module-description" class="muted"></p></div><button id="module-close" class="back-chat" type="button">Close</button></div>
+            <label class="field">Your instructions or prompt<textarea id="module-prompt" rows="5" placeholder="Describe what you want Aidyvlo to do..."></textarea></label>
+            <div id="module-extra"></div>
+            <button id="module-run" class="primary" type="button">Run Module</button>
+            <div id="module-output" class="result hidden" aria-live="polite"></div>
+          </div>
+          <div class="schedule-card">
+            <h3>Daily AI Content Schedule</h3>
+            <p class="muted">Save your preferred schedule. Automatic research, video production and publishing require the background worker and official platform authorization to be deployed separately.</p>
+            <div class="schedule-fields">
+              <label class="field">Daily time<input id="daily-time" type="time" value="08:00"></label>
+              <label class="field">Timezone<input id="daily-timezone" type="text" readonly></label>
+              <label class="field">Videos per day<select id="daily-videos"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+            </div>
+            <div class="schedule-platforms"><label><input type="checkbox" value="YouTube" checked> YouTube</label><label><input type="checkbox" value="Instagram"> Instagram</label><label><input type="checkbox" value="Facebook"> Facebook</label><label><input type="checkbox" value="TikTok"> TikTok</label></div>
+            <button id="save-daily-schedule" class="primary" type="button">Save Schedule Preferences</button>
+            <p id="schedule-message" class="muted" role="status"></p>
+          </div>
         </section>
       </div>
       <p id="app-message" class="app-message" role="status" aria-live="polite"></p>

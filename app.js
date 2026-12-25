@@ -719,49 +719,84 @@
     loadChatHistory();
   }
 
-  function renderMediaResult(targetId, data) {
+  function renderMediaResult(targetId, data, mediaType) {
     const output = $(targetId);
     if (!output) return;
 
     output.replaceChildren();
+    output.classList.remove("hidden");
 
-    const url =
+    const isAudio = mediaType === "audio" || data?.action === "audio";
+    let url =
       data.url ||
       data.image_url ||
       data.video_url ||
       data.audio_url ||
       data.data?.url;
 
+    // MeshAPI/Sarvam may return raw WAV bytes encoded as base64 in result.
+    let audioBase64 = isAudio && typeof data.result === "string" ? data.result : "";
+    if (audioBase64.startsWith("data:audio/")) {
+      const link = document.createElement("a");
+      link.href = audioBase64;
+      link.download = "aidyvlo-audio.wav";
+      link.textContent = "Download Audio";
+      link.className = "audio-download";
+      const player = document.createElement("audio");
+      player.controls = true;
+      player.preload = "metadata";
+      player.src = audioBase64;
+      output.append(player, link);
+      return;
+    }
+
+    if (audioBase64 && /^[A-Za-z0-9+/=\\s]+$/.test(audioBase64)) {
+      try {
+        audioBase64 = audioBase64.replace(/\\s/g, "");
+        const binary = atob(audioBase64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        const audioBlob = new Blob([bytes], { type: "audio/wav" });
+        url = URL.createObjectURL(audioBlob);
+      } catch (error) {
+        console.error("Could not decode generated audio:", error);
+      }
+    }
+
     if (typeof url === "string" && url) {
       let element;
-
-      if (/\.(mp4|webm)(\?|$)/i.test(url)) {
-        element = document.createElement("video");
-        element.controls = true;
-
-      } else if (/\.(mp3|wav|ogg|m4a)(\?|$)/i.test(url)) {
+      if (isAudio || /\\.(mp3|wav|ogg|m4a)(\\?|$)/i.test(url)) {
         element = document.createElement("audio");
         element.controls = true;
+        element.preload = "metadata";
+        element.src = url;
+        element.className = "generated-audio-player";
+        output.appendChild(element);
 
+        const download = document.createElement("a");
+        download.href = url;
+        download.download = "aidyvlo-audio." + (url.startsWith("blob:") ? "wav" : "mp3");
+        download.textContent = "⬇ Download Audio";
+        download.className = "audio-download";
+        output.appendChild(download);
+      } else if (/\\.(mp4|webm)(\\?|$)/i.test(url)) {
+        element = document.createElement("video");
+        element.controls = true;
+        element.src = url;
+        element.style.maxWidth = "100%";
+        output.appendChild(element);
       } else {
         element = document.createElement("img");
         element.alt = "Generated image";
+        element.src = url;
+        element.style.maxWidth = "100%";
+        output.appendChild(element);
       }
-
-      element.src = url;
-      element.style.maxWidth = "100%";
-
-      output.appendChild(element);
-
     } else {
       const pre = document.createElement("pre");
-
       pre.textContent = JSON.stringify(data, null, 2);
-
       output.appendChild(pre);
     }
-
-    show(targetId);
   }
 
   async function generateMedia(type) {
@@ -802,7 +837,7 @@
 
       const data = await callAI(payload);
 
-      renderMediaResult(resultId, data);
+      renderMediaResult(resultId, data, type);
 
       showMessage(
         "app-message",

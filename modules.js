@@ -320,6 +320,7 @@
           if(product){
             const result=await client.from("aidyvlo_commerce_products").update(payload).eq("id",product.id).eq("user_id",user.id).select("id,name").single();
             if(result.error)throw result.error;saved=result.data;
+            if(file&&product.image_path) await client.storage.from("aidyvlo-products").remove([product.image_path]);
           }else{
             const result=await client.from("aidyvlo_commerce_products").insert(payload).select("id,name").single();
             if(result.error)throw result.error;saved=result.data;
@@ -338,12 +339,16 @@
       try{
         const {error}=await client.from("aidyvlo_commerce_products").delete().eq("id",product.id).eq("user_id",user.id);
         if(error)throw error;
+        if(product.image_path) await client.storage.from("aidyvlo-products").remove([product.image_path]);
         await recordModuleHistory("commerce","E-commerce Product Studio","Delete product",product.name,{product_id:product.id,name:product.name},"deleted");
         await refresh();
       }catch(error){showStatus("Delete failed: "+error.message,true);}
     };
     if(operation==="add")showProductForm();
-    else if(operation==="edit"||operation==="delete"||operation==="view"||operation==="use")await refresh();
+    else if(operation==="edit"||operation==="delete"||operation==="view"||operation==="use") {
+      await refresh();
+      if(operation==="view"||operation==="use") await recordModuleHistory("commerce","E-commerce Product Studio","View product catalog","Opened product catalog",{}, "completed");
+    }
   }
 
   function renderOutput(data) {

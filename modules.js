@@ -83,6 +83,10 @@
         toggle.setAttribute("aria-expanded","false");
         const sub=document.createElement("div");
         sub.className="module-subfeatures hidden";
+        const description=document.createElement("p");
+        description.className="module-sub-description";
+        description.textContent=m.desc;
+        sub.appendChild(description);
         MODULE_OPERATIONS.forEach(op=>{
           const action=document.createElement("button");
           action.type="button";

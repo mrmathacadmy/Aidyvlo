@@ -143,6 +143,10 @@
       prompt.classList.add("hidden");
       run.classList.add("hidden");
       await renderCommerceWorkspace(selected.id);
+    } else if(["add","view","edit","delete"].includes(selected.id)) {
+      prompt.classList.add("hidden");
+      run.classList.add("hidden");
+      await renderModuleItemsWorkspace(active,selected.id,extra);
     } else if(selected.id==="settings") {
       prompt.classList.add("hidden");
       run.classList.add("hidden");
@@ -349,6 +353,75 @@
       await refresh();
       if(operation==="view"||operation==="use") await recordModuleHistory("commerce","E-commerce Product Studio","View product catalog","Opened product catalog",{}, "completed");
     }
+  }
+
+  async function renderModuleItemsWorkspace(module,operation,host) {
+    const status=document.createElement("p");status.className="module-action-note";status.setAttribute("aria-live","polite");
+    const list=document.createElement("div");list.className="module-history-list";
+    host.append(status,list);
+    const say=(message,isError=false)=>{status.textContent=message;status.classList.toggle("error",isError);};
+    const fetchItems=async()=>{
+      const {data,error}=await client.from("aidyvlo_module_items").select("*")
+        .eq("user_id",user.id).eq("module_id",module.id).order("updated_at",{ascending:false}).limit(100);
+      if(error)throw error;return data||[];
+    };
+    const showForm=(item=null)=>{
+      list.replaceChildren();
+      const form=document.createElement("form");form.className="commerce-product-form";
+      const heading=document.createElement("h4");heading.textContent=item?"Edit saved item":"Add new item";form.appendChild(heading);
+      const titleField=commerceField("Title","title","text",item?.title||"",true);
+      const contentField=commerceField("Details / content","content","textarea",item?.content||"",true);
+      const typeField=commerceField("Type","item_type","text",item?.item_type||"note");
+      [titleField,contentField,typeField].forEach(x=>form.appendChild(x.label));
+      const save=document.createElement("button");save.type="submit";save.className="primary";save.textContent=item?"Save changes":"Save item";
+      const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary-btn";cancel.textContent="Cancel";cancel.addEventListener("click",loadList);
+      form.append(save,cancel);
+      form.addEventListener("submit",async event=>{
+        event.preventDefault();save.disabled=true;say("Saving...");
+        try{
+          const payload={user_id:user.id,module_id:module.id,module_name:module.name,title:titleField.input.value.trim(),content:contentField.input.value.trim(),item_type:typeField.input.value.trim()||"note",updated_at:new Date().toISOString()};
+          if(!payload.title||!payload.content)throw new Error("Title and content are required.");
+          let result;
+          if(item) result=await client.from("aidyvlo_module_items").update(payload).eq("id",item.id).eq("user_id",user.id).select("id").single();
+          else result=await client.from("aidyvlo_module_items").insert(payload).select("id").single();
+          if(result.error)throw result.error;
+          await recordModuleHistory(module.id,module.name,item?"Edit saved item":"Add saved item",payload.title,{item_id:result.data.id,title:payload.title},item?"updated":"created");
+          say(item?"Item updated successfully.":"Item saved successfully.");await loadList();
+        }catch(error){say("Save failed: "+error.message,true);}
+        finally{save.disabled=false;}
+      });
+      list.appendChild(form);say(item?"Change the details and save.":"Add a title and content to save this module item.");
+    };
+    const removeItem=async item=>{
+      if(!window.confirm("Delete '"+item.title+"'? This cannot be undone."))return;
+      say("Deleting...");
+      try{
+        const {error}=await client.from("aidyvlo_module_items").delete().eq("id",item.id).eq("user_id",user.id);
+        if(error)throw error;
+        await recordModuleHistory(module.id,module.name,"Delete saved item",item.title,{item_id:item.id,title:item.title},"deleted");
+        say("Item deleted.");await loadList();
+      }catch(error){say("Delete failed: "+error.message,true);}
+    };
+    const loadList=async()=>{
+      list.replaceChildren();say("Loading saved items...");
+      try{
+        const items=await fetchItems();say(items.length+" saved item(s).");
+        if(!items.length){list.textContent="No saved items yet.";return;}
+        items.forEach(item=>{
+          const card=document.createElement("article");card.className="module-history-item";
+          const title=document.createElement("strong");title.textContent=item.title;
+          const detail=document.createElement("p");detail.textContent=item.content;
+          const meta=document.createElement("small");meta.textContent=(item.item_type||"note")+" · "+new Date(item.updated_at).toLocaleString();
+          card.append(title,detail,meta);
+          if(operation==="edit"||operation==="delete"){
+            const action=document.createElement("button");action.type="button";action.className="secondary-btn";action.textContent=operation==="edit"?"Edit":"Delete";
+            action.addEventListener("click",()=>operation==="edit"?showForm(item):removeItem(item));card.appendChild(action);
+          }
+          list.appendChild(card);
+        });
+      }catch(error){say("Could not load saved items: "+error.message+" Check that the universal module-items SQL migration has been run.",true);}
+    };
+    if(operation==="add")showForm();else await loadList();
   }
 
   function renderOutput(data) {

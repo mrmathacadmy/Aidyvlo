@@ -149,6 +149,38 @@
       const note=document.createElement("p");note.className="module-action-note";note.textContent="Only test websites/apps you own or have permission to assess. Do not enter passwords, OTPs, API keys or private customer data. This creates a test plan; it does not automatically browse or execute tests on the URL.";extra.appendChild(note);
       prompt.placeholder="Tell Aidyvlo exactly what to check, expected behaviour, device/browser, and any issue you noticed...";
       run.textContent="Run Test Plan";
+      const execution=document.createElement("section");execution.className="tester-execution";
+      const executionTitle=document.createElement("h4");executionTitle.textContent="Record manual test results";execution.appendChild(executionTitle);
+      const executionHint=document.createElement("p");executionHint.className="module-action-note";executionHint.textContent="Run each check yourself in the browser, then choose its status. These results are your observations, not an automatic scan.";execution.appendChild(executionHint);
+      const cases=[
+        ["Page opens","Does the target page load without an error?"],
+        ["Main navigation","Do the important links and buttons work?"],
+        ["Forms","Do required fields and validation behave correctly?"],
+        ["Mobile layout","Is the page usable on a phone-sized screen?"],
+        ["Login / signup","If present, do the expected account flows work?"]
+      ];
+      cases.forEach((test,index)=>{
+        const row=document.createElement("div");row.className="tester-check-row";
+        const label=document.createElement("label");label.className="field";label.textContent=(index+1)+". "+test[0]+" — "+test[1];
+        const status=document.createElement("select");status.dataset.testStatus=String(index);
+        [["not_run","Not run"],["pass","Pass"],["fail","Fail"],["blocked","Blocked"]].forEach(([value,text])=>{const option=document.createElement("option");option.value=value;option.textContent=text;status.appendChild(option);});
+        label.appendChild(status);
+        const note=document.createElement("input");note.type="text";note.dataset.testNote=String(index);note.placeholder="Short note (optional)";
+        row.append(label,note);execution.appendChild(row);
+      });
+      const saveReport=document.createElement("button");saveReport.type="button";saveReport.className="secondary-btn";saveReport.textContent="Save manual test results";
+      const reportStatus=document.createElement("p");reportStatus.className="module-action-note";reportStatus.setAttribute("aria-live","polite");
+      saveReport.addEventListener("click",async()=>{
+        const results=cases.map((test,index)=>({test:test[0],status:execution.querySelector('[data-test-status="'+index+'"]').value,note:execution.querySelector('[data-test-note="'+index+'"]').value.trim()}));
+        const counts={pass:0,fail:0,blocked:0,not_run:0};results.forEach(item=>counts[item.status]++);
+        saveReport.disabled=true;reportStatus.textContent="Saving report...";
+        try{
+          await recordModuleHistory("tester","Website & App Tester","Manual QA results",parsed.href,{url:parsed.href,scope:scope,counts:counts,tests:results},"completed");
+          reportStatus.textContent="Saved: "+counts.pass+" passed · "+counts.fail+" failed · "+counts.blocked+" blocked · "+counts.not_run+" not run.";
+        }catch(error){reportStatus.textContent="Could not save report: "+(error.message||String(error));}
+        finally{saveReport.disabled=false;}
+      });
+      execution.append(saveReport,reportStatus);extra.appendChild(execution);
     } else if(active.id==="commerce" && selected.id!=="settings" && selected.id!=="history") {
       prompt.classList.add("hidden");
       run.classList.add("hidden");

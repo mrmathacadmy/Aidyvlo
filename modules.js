@@ -139,7 +139,17 @@
     intro.textContent=selected.hint;
     extra.appendChild(intro);
 
-    if(active.id==="commerce" && selected.id!=="settings" && selected.id!=="history") {
+    if(active.id==="tester" && selected.id==="use") {
+      const urlLabel=document.createElement("label");urlLabel.className="field";urlLabel.textContent="Website / App URL";
+      const urlInput=document.createElement("input");urlInput.type="url";urlInput.id="tester-target-url";urlInput.placeholder="https://your-site.example";urlInput.required=true;urlLabel.appendChild(urlInput);extra.appendChild(urlLabel);
+      const scopeLabel=document.createElement("label");scopeLabel.className="field";scopeLabel.textContent="Test category";
+      const scope=document.createElement("select");scope.id="tester-scope";
+      ["Full basic QA","Login and signup","Forms and validation","Navigation and buttons","Mobile responsive layout","Accessibility basics","Performance checklist","Security configuration checklist","E-commerce user flow"].forEach(value=>{const option=document.createElement("option");option.value=value;option.textContent=value;scope.appendChild(option);});
+      scopeLabel.appendChild(scope);extra.appendChild(scopeLabel);
+      const note=document.createElement("p");note.className="module-action-note";note.textContent="Only test websites/apps you own or have permission to assess. Do not enter passwords, OTPs, API keys or private customer data. This creates a test plan; it does not automatically browse or execute tests on the URL.";extra.appendChild(note);
+      prompt.placeholder="Tell Aidyvlo exactly what to check, expected behaviour, device/browser, and any issue you noticed...";
+      run.textContent="Run Test Plan";
+    } else if(active.id==="commerce" && selected.id!=="settings" && selected.id!=="history") {
       prompt.classList.add("hidden");
       run.classList.add("hidden");
       await renderCommerceWorkspace(selected.id);
@@ -449,8 +459,17 @@
     try {
       const operationLabel=(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label;
       const operationContext="Selected module: "+active.name+"\\nSelected action: "+operationLabel+"\\nUser task: ";
-      const payload={action:active.action,prompt:operationContext+prompt,request_id:crypto.randomUUID()};
-      if(active.prefix) payload.prompt=active.prefix+operationContext+prompt;
+      let taskPrompt=operationContext+prompt;
+      if(active.id==="tester") {
+        const target=$("tester-target-url")?.value.trim()||"";
+        let parsed;
+        try { parsed=new URL(target); } catch(_) { throw new Error("Enter a valid website URL beginning with https://"); }
+        if(!["https:","http:"].includes(parsed.protocol)) throw new Error("Only HTTP or HTTPS website URLs are supported.");
+        const scope=$("tester-scope")?.value||"Full basic QA";
+        taskPrompt="Authorized QA target URL: "+parsed.href+"\\nTest category: "+scope+"\\nUser's requested checks: "+prompt+"\\n\\nCreate a practical QA test plan with numbered test cases, preconditions, exact manual steps, expected result, severity/priority, and a bug-report template. Separate checks that require a human tester from checks that can be automated. Do not claim you visited, scanned, logged into, or tested the URL. Do not request passwords, OTPs, tokens or private data. Only assess the target with the user's authorization.";
+      }
+      const payload={action:active.action,prompt:taskPrompt,request_id:crypto.randomUUID()};
+      if(active.prefix && active.id!=="tester") payload.prompt=active.prefix+taskPrompt;
       if(active.action==="video") payload.duration=$("module-duration")?.value||"5";
       const {data,error}=await client.functions.invoke("aidyvlo-ai",{body:payload});
       if(error) {let msg=error.message;try{const detail=await error.context?.json();msg=detail?.error||detail?.message||msg;}catch(_){} throw new Error(msg);}

@@ -175,7 +175,11 @@
     const summary=document.createElement("p");summary.className="module-action-note";
     const activity=document.createElement("div");activity.className="content-calendar-list";
     const activityTitle=document.createElement("strong");activityTitle.textContent="Recent workflow activity";
-    dashboard.append(search,summary,activityTitle,activity);
+    const priorityTitle=document.createElement("strong");priorityTitle.textContent="Smart priority queue";
+    const priorityHint=document.createElement("p");priorityHint.className="module-action-note";priorityHint.textContent="Automatically prioritizes blocked, overdue and upcoming workflows. Recommendations only; tasks are not executed automatically.";
+    const priorityList=document.createElement("div");priorityList.className="content-calendar-list";
+    dashboard.append(search,summary,priorityTitle,priorityHint,priorityList,activityTitle,activity);
+    const cardByKey=new Map();
     const importRow=document.createElement("div");importRow.className="content-calendar-actions";
     const importButton=document.createElement("button");importButton.type="button";importButton.className="secondary-btn";importButton.textContent="Import workflow JSON";
     const importFile=document.createElement("input");importFile.type="file";importFile.accept=".json,application/json";importFile.hidden=true;
@@ -211,6 +215,34 @@
       const latest=new Map();
       (data||[]).filter(x=>x.result&&x.result.workflow_key).forEach(x=>{if(!latest.has(String(x.result.workflow_key)))latest.set(String(x.result.workflow_key),x);});
       const rows=[...latest.values()];
+      cardByKey.clear();priorityList.replaceChildren();
+      const todayKey=new Date().toISOString().slice(0,10);
+      const ranked=rows.map(item=>{
+        const d=item.result||{},steps=Array.isArray(d.steps)?d.steps:[];
+        const incomplete=steps.filter(x=>!x.done).length;
+        const blocked=Number.isInteger(d.failed_step_index)&&!!steps[d.failed_step_index];
+        const due=d.due_at?String(d.due_at).slice(0,10):"";
+        const days=due?Math.round((new Date(due+"T00:00:00")-new Date(todayKey+"T00:00:00"))/86400000):null;
+        let rank=99,reason="No pending action";
+        if(incomplete>0&&blocked){rank=0;reason="Blocked step needs attention";}
+        else if(incomplete>0&&days!==null&&days<0){rank=1;reason="Overdue by "+Math.abs(days)+" day(s)";}
+        else if(incomplete>0&&days===0){rank=2;reason="Due today";}
+        else if(incomplete>0&&days!==null&&days<=7){rank=3;reason="Due in "+days+" day(s)";}
+        else if(incomplete>0){rank=4;reason=incomplete+" incomplete step(s)";}
+        return {item,rank,reason,incomplete};
+      }).filter(x=>x.rank<99).sort((a,b)=>a.rank-b.rank||(a.item.result?.due_at||"9999").localeCompare(b.item.result?.due_at||"9999")).slice(0,10);
+      if(!ranked.length){const empty=document.createElement("p");empty.className="module-action-note";empty.textContent="No pending workflows. Create a workflow or mark steps as you complete them.";priorityList.appendChild(empty);}
+      ranked.forEach(entry=>{
+        const row=document.createElement("div");row.className="content-calendar-card";
+        const label=document.createElement("strong");label.textContent=entry.item.prompt||"Untitled workflow";
+        const detail=document.createElement("small");detail.textContent=entry.reason+" · "+entry.incomplete+" step(s) left";
+        const open=document.createElement("button");open.type="button";open.className="secondary-btn";open.textContent="Open workflow";
+        open.addEventListener("click",()=>{
+          const target=cardByKey.get(String(entry.item.result?.workflow_key));
+          if(target){target.scrollIntoView({behavior:"smooth",block:"center"});target.classList.add("priority-focus");setTimeout(()=>target.classList.remove("priority-focus"),1800);}
+        });
+        row.append(label,detail,open);priorityList.appendChild(row);
+      });
       const totalSteps=rows.reduce((n,x)=>n+(Array.isArray(x.result?.steps)?x.result.steps.length:0),0);
       const doneSteps=rows.reduce((n,x)=>n+(Array.isArray(x.result?.steps)?x.result.steps.filter(z=>z.done).length:0),0);
       const today=new Date().toISOString().slice(0,10);const dueToday=rows.filter(x=>x.result?.due_at===today).length;const overdue=rows.filter(x=>x.result?.due_at&&x.result.due_at<today).length;summary.textContent=rows.length+" workflows · "+doneSteps+"/"+totalSteps+" steps complete · "+dueToday+" due today · "+overdue+" overdue · In-app tracking only; no background or push reminders.";
@@ -340,7 +372,7 @@
           const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=(String(item.prompt||"workflow").replace(/[^a-z0-9-_]+/gi,"-").slice(0,60)||"workflow")+".json";link.click();URL.revokeObjectURL(url);
           say("Workflow JSON export prepared.");
         });
-        card.append(title,meta,stepList,progress,runner,startNext,completeNext,failNext,retryBlocked,saveProgress,dueWrap,reviewButton,edit,reset,duplicate,exportButton);saved.appendChild(card);
+        card.append(title,meta,stepList,progress,runner,startNext,completeNext,failNext,retryBlocked,saveProgress,dueWrap,reviewButton,edit,reset,duplicate,exportButton);saved.appendChild(card);cardByKey.set(String(d.workflow_key),card);
         workflowCards.push({card,searchText:[item.prompt,...controls.map(x=>x.text)].join(" ").toLowerCase()});
       });
       search.dispatchEvent(new Event("input"));

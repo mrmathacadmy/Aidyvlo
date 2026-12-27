@@ -28,6 +28,8 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Check JavaScript syntax across the app
+        run: npm run test:syntax
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run browser QA

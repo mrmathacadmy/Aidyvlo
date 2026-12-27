@@ -2,7 +2,9 @@
   "name": "aidyvlo-qa-runner",
   "private": true,
   "scripts": {
-    "test:qa": "playwright test"
+    "test:syntax": "node scripts/check-syntax.js",
+    "test:qa": "playwright test",
+    "test": "npm run test:syntax && npm run test:qa"
   },
   "devDependencies": {
     "@playwright/test": "^1.57.0"

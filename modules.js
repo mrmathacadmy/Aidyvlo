@@ -748,7 +748,34 @@
         const field=$("module-prompt");
         if(field) field.value="Create a natural, clear voiceover narration for this content. Use only the COMPLETE SCRIPT and VOICEOVER sections; omit production notes, timestamps if they interrupt speech, hashtags and thumbnail instructions. Preserve the meaning, pronounce names carefully, and do not add facts. Content pack:\n"+pack.slice(0,7000);
       });
-      handoff.append(heading,note,video,thumbnail,voice);out.appendChild(handoff);
+      const checklistTitle=document.createElement("h4");checklistTitle.textContent="Production review checklist";
+      const checklist=document.createElement("div");checklist.className="producer-review-checklist";
+      const checks=["Verify factual claims and sources","Review script, language and pronunciation","Review generated visuals and voiceover","Check music, image and video usage rights","Review thumbnail, title and platform rules","Approve final export before publishing"];
+      const checklistInputs=[];
+      checks.forEach(labelText=>{
+        const label=document.createElement("label");label.className="producer-review-item";
+        const input=document.createElement("input");input.type="checkbox";input.checked=false;
+        const textNode=document.createElement("span");textNode.textContent=labelText;
+        label.append(input,textNode);checklist.appendChild(label);checklistInputs.push({input,label:labelText});
+      });
+      const saveProject=document.createElement("button");saveProject.type="button";saveProject.className="primary";saveProject.textContent="Save production project";
+      const saveStatus=document.createElement("p");saveStatus.className="module-action-note";saveStatus.setAttribute("aria-live","polite");
+      saveProject.addEventListener("click",async()=>{
+        saveProject.disabled=true;saveStatus.textContent="Saving production project...";
+        try{
+          const completed=checklistInputs.filter(x=>x.input.checked).map(x=>x.label);
+          await recordModuleHistory("creative-projects","Creative Production Projects","Save production project",String($("module-prompt")?.value||"Content production"),{
+            content_pack:pack.slice(0,12000),platform:$("producer-platform")?.value||"YouTube Shorts",
+            planned_at:$("producer-scheduled-at")?.value||null,duration:$("producer-duration")?.value||"60 seconds",
+            review_checklist:checklistInputs.map(x=>({task:x.label,complete:x.input.checked})),
+            completed_review_items:completed.length,total_review_items:checklistInputs.length,
+            publication_status:"draft_only_not_published"
+          },"saved");
+          saveStatus.textContent="Production project saved to History ("+completed.length+"/"+checklistInputs.length+" review items checked).";
+        }catch(error){saveStatus.textContent="Could not save project: "+error.message;}
+        finally{saveProject.disabled=false;}
+      });
+      handoff.append(heading,note,video,thumbnail,voice,checklistTitle,checklist,saveProject,saveStatus);out.appendChild(handoff);
     }
     out.classList.remove("hidden");
   }

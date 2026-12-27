@@ -711,6 +711,70 @@
         prepareStudio("video","Prepare video clip","Prepare one scene/clip that matches this saved production project. Review the prompt before generating.");
         prepareStudio("audio","Prepare voiceover","Prepare narration based on the saved script. Exclude hashtags and production notes.");
         prepareStudio("image","Prepare thumbnail","Prepare an original, accurate thumbnail image concept for this project.");
+        const coachPanel=document.createElement("section");coachPanel.className="content-calendar-card";
+        const coachTitle=document.createElement("strong");coachTitle.textContent="AI Production Assistant";
+        const coachNote=document.createElement("p");coachNote.className="module-action-note";coachNote.textContent="Ask AI to review this project's progress and recommend one practical next step.";
+        const coachButton=document.createElement("button");coachButton.type="button";coachButton.className="primary";coachButton.textContent="Find my next step";
+        const coachOutput=document.createElement("div");coachOutput.className="module-action-note";coachOutput.setAttribute("aria-live","polite");
+        coachButton.addEventListener("click",async()=>{
+          if(coachButton.disabled)return;
+          const pending=stages.filter(stage=>!stage.complete).map(stage=>String(stage.task||"")).slice(0,10);
+          const completed=stages.filter(stage=>stage.complete).map(stage=>String(stage.task||"")).slice(0,10);
+          const assetSummary=linkedAssets.slice(0,12).map(asset=>{const r=asset.result||{};return {studio:String(r.studio||"Unknown"),status:String(r.generation_status||asset.status||"recorded"),has_verified_asset:!!r.asset_url,job_id:r.job_id?String(r.job_id):null};});
+          coachButton.disabled=true;coachButton.textContent="Reviewing project...";
+          coachOutput.textContent="AI is checking the saved project and its linked studio requests...";
+          try{
+            const brief=[
+              "You are Aidyvlo's AI Production Assistant. Review this saved creator project and recommend exactly ONE highest-priority next action.",
+              "Return valid JSON only with keys: next_action (short string), reason (short string), studio (one of image, video, audio, producer, none), ready_prompt (usable prompt string).",
+              "Choose a studio only when it genuinely matches the next action. For script or topic work choose producer. For editing, fact checks, rights review or final approval choose none and explain that human review is needed.",
+              "Do not claim live trend research, completed generation, actual editing, account connection, scheduling execution or publishing. Never mark any stage complete. Do not invent facts.",
+              "Project: "+String(data.project_title||item.prompt||"Content production project"),
+              "Platform: "+String(data.platform||"Not specified"),
+              "Target duration: "+String(data.duration||"Not specified"),
+              "Completed stages: "+(completed.join("; ")||"None"),
+              "Pending stages: "+(pending.join("; ")||"None"),
+              "Linked studio requests: "+JSON.stringify(assetSummary),
+              "Saved content pack (may be incomplete): "+String(data.content_pack||"").slice(0,7000)
+            ].join("\n\n");
+            const requestId=crypto.randomUUID();
+            const {data:response,error}=await client.functions.invoke("aidyvlo-ai",{body:{action:"chat",prompt:brief,request_id:requestId}});
+            if(error){let detail=error.message;try{const body=await error.context?.json();detail=body?.error||body?.message||detail;}catch(_){}throw new Error(detail);}
+            if(!response||response.success===false)throw new Error(response?.error||"AI did not return a recommendation.");
+            const raw=String(response.result??response.reply??response.text??response.output??"").trim();
+            if(!raw)throw new Error("AI returned an empty recommendation.");
+            let recommendation=null;
+            const jsonText=raw.replace(/^\`\`\`(?:json)?\s*/i,"").replace(/\s*\`\`\`$/,"");
+            try{recommendation=JSON.parse(jsonText);}catch(_){recommendation={next_action:raw.slice(0,1200),reason:"Review the AI's recommendation below.",studio:"none",ready_prompt:""};}
+            const actionText=String(recommendation.next_action||"Review the recommendation").slice(0,700);
+            const reasonText=String(recommendation.reason||"").slice(0,700);
+            const studioId=["image","video","audio","producer"].includes(String(recommendation.studio||"").toLowerCase())?String(recommendation.studio).toLowerCase():"none";
+            const readyPrompt=String(recommendation.ready_prompt||"").slice(0,5000);
+            coachOutput.replaceChildren();
+            const actionNode=document.createElement("p");actionNode.textContent="Next action: "+actionText;
+            const reasonNode=document.createElement("p");reasonNode.textContent="Why: "+reasonText;
+            coachOutput.append(actionNode,reasonNode);
+            if(readyPrompt&&studioId!=="none"){
+              const openSuggested=document.createElement("button");openSuggested.type="button";openSuggested.className="secondary-btn";openSuggested.textContent="Open suggested "+studioId+" studio";
+              openSuggested.addEventListener("click",async()=>{
+                openSuggested.disabled=true;openSuggested.textContent="Opening...";
+                try{
+                  await openModule(studioId,"use");
+                  activeProductionProject={project_key:String(data.project_key||item.id),project_title:String(data.project_title||item.prompt||"Content production project"),source_module:"creative-projects"};
+                  const field=$("module-prompt");if(field){field.value=readyPrompt+"\n\nProject context: "+String(item.prompt||"Untitled project")+"\nPlatform: "+String(data.platform||"Not specified");field.focus();}
+                }catch(openError){coachOutput.appendChild(document.createTextNode(" Could not open studio: "+(openError?.message||String(openError))));}
+                finally{openSuggested.disabled=false;openSuggested.textContent="Open suggested "+studioId+" studio";}
+              });
+              coachOutput.appendChild(openSuggested);
+            }else{
+              const humanNote=document.createElement("p");humanNote.textContent="This step needs your review; no studio was opened automatically.";coachOutput.appendChild(humanNote);
+            }
+            await recordModuleHistory("creative-project-assistant","AI Production Assistant","Recommend next production step",item.prompt||"Content production project",{project_key:String(data.project_key||item.id),recommendation:{next_action:actionText,reason:reasonText,studio:studioId,ready_prompt:readyPrompt},request_id:requestId},"completed");
+          }catch(error){
+            coachOutput.textContent="Could not get a recommendation: "+(error?.message||String(error))+". Your saved project and checklist have not been changed.";
+          }finally{coachButton.disabled=false;coachButton.textContent="Find my next step";}
+        });
+        coachPanel.append(coachTitle,coachNote,coachButton,coachOutput);
         const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Save production progress";
         const message=document.createElement("p");message.className="module-action-note";
         save.addEventListener("click",async()=>{

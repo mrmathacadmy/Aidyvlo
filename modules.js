@@ -21,6 +21,7 @@
     {id:"tester",name:"Website & App Tester",group:"Build & Test",desc:"Create test plans and debug reports from supplied details.",action:"chat",prefix:"Act as a software QA engineer. Create test cases and identify risks without claiming to run tests.\n\n"},
     {id:"brand",name:"Brand Manager",group:"Creator Tools",desc:"Create brand voice, style guides and content plans.",action:"chat",prefix:"Create a consistent brand guide and content direction.\n\n"},
     {id:"calendar",name:"AI Content Calendar",group:"Creator Tools",desc:"Plan a content calendar and publishing checklist.",action:"chat",prefix:"Create a content calendar with topic, format, draft date and review checklist. Do not publish anything.\n\n"},
+    {id:"producer",name:"AI Daily Content Producer",group:"Creator Tools",desc:"Create a ready-to-review daily content pack: topic, script, scene plan, thumbnail brief and metadata.",action:"chat",prefix:"Act as an ethical content production assistant. Generate drafts only; do not claim live web research, create a rendered video, or publish anything.\n\n"},
     {id:"thumbnail",name:"Thumbnail & Title Lab",group:"Creator Tools",desc:"Draft thumbnail concepts, titles and descriptions.",action:"chat",prefix:"Create truthful thumbnail concepts, titles and descriptions. Avoid misleading clickbait.\n\n"},
     {id:"community",name:"Community Manager",group:"Creator Tools",desc:"Draft respectful replies and moderation guidelines.",action:"chat",prefix:"Draft respectful community responses and moderation rules. Do not send messages.\n\n"},
     {id:"podcast",name:"Podcast Studio",group:"Creator Tools",desc:"Create podcast outlines, scripts and show notes.",action:"chat",prefix:"Create a podcast outline, host script and show notes.\n\n"},
@@ -194,6 +195,24 @@
       extra.append(platformLabel,scheduleLabel,note);
       prompt.placeholder="Describe the post/video topic, audience, language, tone and any call to action...";
       run.textContent="Generate & Save Draft";
+    } else if(active.id==="producer" && selected.id==="use") {
+      const platformLabel=document.createElement("label");platformLabel.className="field";platformLabel.textContent="Target platform";
+      const platform=document.createElement("select");platform.id="producer-platform";
+      ["YouTube Shorts","Instagram Reels","Facebook Reels","TikTok","YouTube long-form"].forEach(value=>{const option=document.createElement("option");option.value=value;option.textContent=value;platform.appendChild(option);});
+      platformLabel.appendChild(platform);
+      const scheduleLabel=document.createElement("label");scheduleLabel.className="field";scheduleLabel.textContent="Planned publish date and time";
+      const schedule=document.createElement("input");schedule.type="datetime-local";schedule.id="producer-scheduled-at";
+      const localNow=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+      schedule.min=localNow;schedule.value=localNow;scheduleLabel.appendChild(schedule);
+      const lengthLabel=document.createElement("label");lengthLabel.className="field";lengthLabel.textContent="Video duration";
+      const length=document.createElement("select");length.id="producer-duration";
+      ["30 seconds","45 seconds","60 seconds","90 seconds","3 minutes","5 minutes"].forEach(value=>{const option=document.createElement("option");option.value=value;option.textContent=value;length.appendChild(option);});
+      lengthLabel.appendChild(length);
+      const note=document.createElement("p");note.className="module-action-note";
+      note.textContent="One request creates a review-ready content pack: topic angle, fact-check checklist, hook, script, scene-by-scene plan, voiceover, thumbnail brief, title, description and hashtags. It does not browse live trends, render video or publish. Verify factual claims before posting.";
+      extra.append(platformLabel,scheduleLabel,lengthLabel,note);
+      prompt.placeholder="Choose a niche/topic, audience, language, tone and any constraints. Write 'AI choose topic' to let the model suggest one.";
+      run.textContent="Generate Daily Content Pack";
     } else if(active.id==="calendar" && selected.id==="use") {
       prompt.classList.add("hidden");
       run.classList.add("hidden");
@@ -732,6 +751,14 @@
       if(active.id==="code") {
         taskPrompt="Act as Aidyvlo Code Studio. Build the requested small web app as a complete, self-contained HTML document with inline CSS and JavaScript. Return ONLY one html code fence containing the entire document. Make it mobile responsive, accessible, functional and visually polished. Use no external scripts, remote assets, analytics, tracking, credential collection or network calls. Include basic input validation and helpful empty/error states. Ensure buttons and forms work locally in the preview. User request: "+prompt;
       }
+      if(active.id==="producer" && activeOperation==="use") {
+        const platform=$("producer-platform")?.value||"YouTube Shorts";
+        const scheduledAt=$("producer-scheduled-at")?.value||"";
+        const duration=$("producer-duration")?.value||"60 seconds";
+        if(!scheduledAt||!Number.isFinite(Date.parse(scheduledAt)))throw new Error("Choose a valid planned date and time.");
+        if(Date.parse(scheduledAt)<Date.now()-60000)throw new Error("Choose a future planned time.");
+        taskPrompt="Create a complete, review-ready daily content pack for "+platform+". Target duration: "+duration+". Planned local publish time: "+scheduledAt+". User niche, audience and preferences: "+prompt+". If the user asks AI to choose, suggest one original, audience-appropriate topic and explain why it may be useful; do not claim trend data or live research. Return these clearly labeled sections: 1. TOPIC & ANGLE, 2. WHY THIS TOPIC / AUDIENCE VALUE, 3. FACT-CHECK CHECKLIST (mark claims needing verification), 4. 3 HOOK OPTIONS, 5. COMPLETE SCRIPT with timestamps/segments suited to duration, 6. SCENE-BY-SCENE VISUAL PLAN, 7. VOICEOVER & ON-SCREEN CAPTIONS, 8. THUMBNAIL BRIEF (composition, text, colors; do not claim an image was generated), 9. TITLE OPTIONS, 10. DESCRIPTION, 11. RELEVANT HASHTAGS, 12. PRE-PUBLISH SAFETY / COPYRIGHT CHECKLIST. Avoid copyrighted lyrics, fabricated facts, misleading claims and dangerous challenges. This is a text draft only: do not claim video rendering, live web research, scheduling execution or publishing.";
+      }
       if(active.id==="social" && activeOperation==="use") {
         const platform=$("social-target-platform")?.value||"YouTube";
         const scheduledAt=$("social-scheduled-at")?.value||"";
@@ -754,7 +781,9 @@
       if(error) {let msg=error.message;try{const detail=await error.context?.json();msg=detail?.error||detail?.message||msg;}catch(_){} throw new Error(msg);}
       if(!data||data.success===false) throw new Error(data?.error||"No response from AI service.");
       renderOutput(data);
-      await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{text:String(data?.result??data?.reply??data?.text??data?.output??"Request completed").slice(0,10000),uploaded_file:uploadedAnalysisFile?.name||null,file_chars:uploadedAnalysisFile?.originalChars||0,...(active.id==="social"&&activeOperation==="use"?{platform:$("social-target-platform")?.value||"YouTube",scheduled_at:$("social-scheduled-at")?.value||null,publication_status:"draft_only_not_published"}:{})},active.id==="social"&&activeOperation==="use"?"created":"completed");
+      const outputText=String(data?.result??data?.reply??data?.text??data?.output??"Request completed").slice(0,10000);
+      const isProducer=active.id==="producer"&&activeOperation==="use";
+      await recordModuleHistory(isProducer?"social":active.id,isProducer?"Social Media Studio":active.name,isProducer?"AI Daily Content Producer · Draft Pack":(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{text:outputText,uploaded_file:uploadedAnalysisFile?.name||null,file_chars:uploadedAnalysisFile?.originalChars||0,...(active.id==="social"&&activeOperation==="use"?{platform:$("social-target-platform")?.value||"YouTube",scheduled_at:$("social-scheduled-at")?.value||null,publication_status:"draft_only_not_published"}:{}),...(isProducer?{platform:$("producer-platform")?.value||"YouTube Shorts",scheduled_at:new Date($("producer-scheduled-at").value).toISOString(),publication_status:"draft_only_not_published",content_pack:true}: {})},(active.id==="social"&&activeOperation==="use")||isProducer?"created":"completed");
     } catch(e) {
       const message=e?.message||String(e);
       out.replaceChildren();

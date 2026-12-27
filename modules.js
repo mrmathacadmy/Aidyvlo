@@ -432,10 +432,40 @@
           exported_at:new Date().toISOString(),publication_status:"draft_only_not_published"
         },null,2)));
         exportRow.append(exportText,exportJson);
-        const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="View content pack";
+        const versionDetails=document.createElement("details");const versionSummary=document.createElement("summary");
+        const projectKey=String(data.project_key||item.id);
+        const versions=projects.filter(v=>String((v.result||{}).project_key||v.id)===projectKey);
+        versionSummary.textContent="Version history ("+versions.length+")";
+        versionDetails.appendChild(versionSummary);
+        versions.forEach((version,index)=>{
+          const versionData=version.result||{};
+          const row=document.createElement("div");row.className="content-calendar-card";
+          const versionLabel=document.createElement("strong");versionLabel.textContent=(index===0?"Latest version":"Previous version")+" · "+new Date(version.created_at).toLocaleString();
+          const versionInfo=document.createElement("small");versionInfo.textContent=(version.action||"Saved")+" · "+(version.status||"saved");
+          const versionPack=document.createElement("details");const versionPackSummary=document.createElement("summary");versionPackSummary.textContent="View this version's content";
+          const versionText=document.createElement("pre");versionText.className="producer-project-pack";versionText.textContent=String(versionData.content_pack||"");
+          versionPack.append(versionPackSummary,versionText);
+          const restore=document.createElement("button");restore.type="button";restore.className="secondary-btn";restore.textContent="Continue this version in Producer";
+          restore.addEventListener("click",async()=>{
+            restore.disabled=true;restore.textContent="Opening...";
+            try{
+              await openModule("producer","use");
+              const prompt=$("module-prompt");
+              if(prompt)prompt.value="Continue and improve this selected saved version. Keep approved material, clearly identify changes, and do not claim media generation or publishing.\n\nSAVED VERSION:\n"+String(versionData.content_pack||"").slice(0,10000);
+              const platform=$("producer-platform");if(platform&&[...platform.options].some(x=>x.value===versionData.platform))platform.value=versionData.platform;
+              const duration=$("producer-duration");if(duration&&[...duration.options].some(x=>x.value===versionData.duration))duration.value=versionData.duration;
+              const plannedInput=$("producer-scheduled-at");
+              if(plannedInput&&versionData.planned_at){const dt=new Date(versionData.planned_at);if(Number.isFinite(dt.getTime()))plannedInput.value=new Date(dt.getTime()-dt.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+              if(prompt)prompt.focus();
+            }catch(error){say("Could not open this version: "+error.message,true);}
+            finally{restore.disabled=false;restore.textContent="Continue this version in Producer";}
+          });
+          row.append(versionLabel,versionInfo,versionPack,restore);versionDetails.appendChild(row);
+        });
+        const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="View latest content pack";
         const pack=document.createElement("pre");pack.className="producer-project-pack";pack.textContent=String(data.content_pack||"");
         details.append(summary,pack);
-        card.append(heading,meta,planned,progress,checklist,save,message,reopen,exportRow,details);list.appendChild(card);
+        card.append(heading,meta,planned,progress,checklist,save,message,reopen,exportRow,versionDetails,details);list.appendChild(card);
       });
     };
     try{await load();}catch(error){say("Could not load production projects: "+error.message,true);}

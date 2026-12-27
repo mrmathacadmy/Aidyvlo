@@ -150,7 +150,31 @@
     const activity=document.createElement("div");activity.className="content-calendar-list";
     const activityTitle=document.createElement("strong");activityTitle.textContent="Recent workflow activity";
     dashboard.append(search,summary,activityTitle,activity);
-    editor.append(name,steps,templates,save);host.append(note,dashboard,editor,saved);
+    const importRow=document.createElement("div");importRow.className="content-calendar-actions";
+    const importButton=document.createElement("button");importButton.type="button";importButton.className="secondary-btn";importButton.textContent="Import workflow JSON";
+    const importFile=document.createElement("input");importFile.type="file";importFile.accept=".json,application/json";importFile.hidden=true;
+    importButton.addEventListener("click",()=>importFile.click());
+    importFile.addEventListener("change",async()=>{
+      const file=importFile.files?.[0];if(!file)return;
+      importButton.disabled=true; say("Checking workflow file...");
+      try{
+        if(file.size>256*1024)throw new Error("File is too large (maximum 256 KB).");
+        const parsed=JSON.parse(await file.text());
+        if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("JSON must contain a workflow object.");
+        const title=String(parsed.name||parsed.title||"").trim().slice(0,100);
+        if(!title)throw new Error("Workflow name is missing.");
+        if(!Array.isArray(parsed.steps)||parsed.steps.length<1||parsed.steps.length>30)throw new Error("Include between 1 and 30 steps.");
+        const cleanSteps=parsed.steps.map(step=>String(typeof step==="string"?step:step?.text||"").trim().slice(0,300)).filter(Boolean);
+        if(!cleanSteps.length)throw new Error("No valid step text was found.");
+        const result={workflow_key:crypto.randomUUID(),steps:cleanSteps.map(text=>({text,done:false})),imported:true,imported_from:file.name,updated_at:new Date().toISOString()};
+        const {error}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"workflow",module_name:"Workflow Builder",action:"Import workflow JSON",prompt:title,result,status:"saved"});
+        if(error)throw error;
+        name.value="";steps.value="";say("Imported “"+title+"” as a new workflow. Checklist progress was reset.");await load();
+      }catch(error){say("Import failed: "+(error?.message||String(error)));}
+      finally{importButton.disabled=false;importFile.value="";}
+    });
+    importRow.append(importButton,importFile);
+    editor.append(name,steps,templates,importRow,save);host.append(note,dashboard,editor,saved);
     const say=t=>{note.textContent=t;};
     let workflowCards=[];
     search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();workflowCards.forEach(x=>x.card.hidden=!!q&&!x.searchText.includes(q));});

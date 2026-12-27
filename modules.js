@@ -37,6 +37,7 @@
     {id:"social",name:"Social Media Studio",group:"Creator Tools",desc:"Prepare platform-specific drafts and publishing checklists. Real account publishing is not connected yet.",action:"chat",prefix:"Create platform-specific social content drafts and a publishing checklist. Do not claim to connect accounts or publish.\n\n"}
   ];
   let client = null, user = null, active = null, activeOperation = "use", running = false;
+  let activeProductionProject = null;
   let uploadedAnalysisFile = null;
   const modulePreferences = {};
   const $ = id => document.getElementById(id);
@@ -396,6 +397,7 @@
   }
 
   async function openModule(id, operation="use") {
+    activeProductionProject = null;
     active=MODULES.find(m=>m.id===id); if(!active) return;
     const selected=MODULE_OPERATIONS.find(op=>op.id===operation)||MODULE_OPERATIONS[0];
     activeOperation=selected.id;
@@ -638,6 +640,13 @@
         .eq("user_id",user.id).eq("module_id","creative-projects")
         .order("created_at",{ascending:false}).limit(100);
       if(error)throw error;
+      const {data:assetRows,error:assetError}=await client.from("aidyvlo_module_history")
+        .select("id,action,prompt,result,status,created_at")
+        .eq("user_id",user.id).eq("module_id","creative-project-assets")
+        .order("created_at",{ascending:false}).limit(200);
+      if(assetError)throw assetError;
+      const assetsByProject=new Map();
+      (assetRows||[]).forEach(row=>{const key=String(row.result?.project_key||"");if(!key)return;if(!assetsByProject.has(key))assetsByProject.set(key,[]);assetsByProject.get(key).push(row);});
       const projects=(data||[]).filter(x=>x.result&&x.result.content_pack);
       say(projects.length+" saved project record(s). Checklist updates are saved as new history versions; nothing is rendered or published automatically.");
       if(!projects.length){list.textContent="No saved production projects yet. Create a Content Pack in AI Daily Content Producer and choose Save production project.";return;}
@@ -648,6 +657,7 @@
       });
       [...latest.values()].forEach(item=>{
         const data=item.result||{};
+        const linkedAssets=assetsByProject.get(String(data.project_key||item.id))||[];
         const card=document.createElement("article");card.className="content-calendar-card";
         card.dataset.archived=data.archived===true?"true":"false";
         card.dataset.search=[item.prompt||"",data.platform||"",data.content_pack||""].join(" ").toLowerCase();
@@ -687,6 +697,7 @@
             button.disabled=true;button.textContent="Opening...";
             try{
               await openModule(moduleId,"use");
+              activeProductionProject={project_key:String(data.project_key||item.id),project_title:String(data.project_title||item.prompt||"Content production project"),source_module:"creative-projects"};
               const field=$("module-prompt");
               if(field)field.value=instruction+"\n\nProject: "+String(item.prompt||"Untitled project")+"\nPlatform: "+String(data.platform||"Not specified")+"\n\nAPPROVED CONTENT PACK:\n"+String(data.content_pack||"").slice(0,6500);
               if(field)field.focus();
@@ -833,7 +844,10 @@
         const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="View latest content pack";
         const pack=document.createElement("pre");pack.className="producer-project-pack";pack.textContent=String(data.content_pack||"");
         details.append(summary,pack);
-        card.append(heading,meta,planned,pipelineTitle,pipeline,stageProgress,handoffRow,progress,checklist,save,message,reopen,rename,duplicate,exportRow,versionDetails,details);list.appendChild(card);
+        const assetsPanel=document.createElement("details");const assetsSummary=document.createElement("summary");assetsSummary.textContent="Linked studio requests ("+linkedAssets.length+")";const assetsList=document.createElement("div");assetsList.className="producer-project-pack";
+        if(!linkedAssets.length){assetsList.textContent="No Image/Video/Audio Studio requests linked yet.";}else{linkedAssets.slice(0,30).forEach(asset=>{const row=document.createElement("p");const result=asset.result||{};const label=document.createElement("strong");label.textContent=String(result.studio||"Studio")+" · "+String(result.generation_status||asset.status||"recorded");const info=document.createElement("small");info.textContent=" "+new Date(asset.created_at).toLocaleString()+(result.job_id?" · Job: "+String(result.job_id):"");row.append(label,info);if(result.asset_url){const link=document.createElement("a");link.href=String(result.asset_url);link.target="_blank";link.rel="noopener noreferrer";link.textContent="Open generated asset";row.append(document.createTextNode(" · "),link);}else{const note=document.createElement("span");note.textContent=" · No verified asset URL returned.";row.append(note);}assetsList.appendChild(row);});}
+        assetsPanel.append(assetsSummary,assetsList);
+        card.append(heading,meta,planned,assetsPanel,pipelineTitle,pipeline,stageProgress,handoffRow,progress,checklist,save,message,reopen,rename,duplicate,exportRow,versionDetails,details);list.appendChild(card);
       });
     };
     try{await load();}catch(error){say("Could not load production projects: "+error.message,true);}
@@ -1344,8 +1358,15 @@
       const outputText=String(data?.result??data?.reply??data?.text??data?.output??"Request completed").slice(0,10000);
       const isProducer=active.id==="producer"&&activeOperation==="use";
       await recordModuleHistory(isProducer?"social":active.id,isProducer?"Social Media Studio":active.name,isProducer?"AI Daily Content Producer · Draft Pack":(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{text:outputText,uploaded_file:uploadedAnalysisFile?.name||null,file_chars:uploadedAnalysisFile?.originalChars||0,...(active.id==="social"&&activeOperation==="use"?{platform:$("social-target-platform")?.value||"YouTube",scheduled_at:$("social-scheduled-at")?.value||null,publication_status:"draft_only_not_published"}:{}),...(isProducer?{platform:$("producer-platform")?.value||"YouTube Shorts",scheduled_at:new Date($("producer-scheduled-at").value).toISOString(),publication_status:"draft_only_not_published",content_pack:true}: {})},(active.id==="social"&&activeOperation==="use")||isProducer?"created":"completed");
+      if(activeProductionProject && ["image","video","audio"].includes(active.id) && activeOperation==="use") {
+        const mediaStatus=String(data?.status??data?.state??data?.data?.status??"received").toLowerCase();
+        const jobId=data?.job_id??data?.task_id??data?.request_id??data?.data?.job_id??data?.data?.task_id??null;
+        const assetUrl=data?.url??data?.image_url??data?.video_url??data?.audio_url??data?.data?.url??null;
+        await recordModuleHistory("creative-project-assets","Creative Project Studio Assets","Link "+active.name+" request",prompt,{project_key:activeProductionProject.project_key,project_title:activeProductionProject.project_title,studio:active.name,generation_status:mediaStatus,job_id:jobId?String(jobId):null,asset_url:typeof assetUrl==="string"&&/^https?:\/\//i.test(assetUrl)?assetUrl:null,request_id:payload.request_id,recorded_at:new Date().toISOString()},mediaStatus==="failed"||mediaStatus==="error"?"failed":mediaStatus==="completed"||mediaStatus==="success"?"completed":"pending");
+      }
     } catch(e) {
       const message=e?.message||String(e);
+      if(activeProductionProject && ["image","video","audio"].includes(active.id) && activeOperation==="use") await recordModuleHistory("creative-project-assets","Creative Project Studio Assets","Link failed "+active.name+" request",prompt,{project_key:activeProductionProject.project_key,project_title:activeProductionProject.project_title,studio:active.name,generation_status:"failed",error:message.slice(0,1000)}, "failed");
       out.replaceChildren();
       const errorText=document.createElement("p");
       errorText.className="module-media-status is-error";

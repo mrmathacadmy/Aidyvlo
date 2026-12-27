@@ -775,6 +775,61 @@
           }finally{coachButton.disabled=false;coachButton.textContent="Find my next step";}
         });
         coachPanel.append(coachTitle,coachNote,coachButton,coachOutput);
+        const preflightPanel=document.createElement("section");preflightPanel.className="content-calendar-card";
+        const preflightTitle=document.createElement("strong");preflightTitle.textContent="Automatic Production Preflight";
+        const preflightNote=document.createElement("p");preflightNote.className="module-action-note";preflightNote.textContent="Check the saved content pack, media requests and human review checklist before final review. This check does not approve or publish.";
+        const preflightButton=document.createElement("button");preflightButton.type="button";preflightButton.className="secondary-btn";preflightButton.textContent="Run automatic preflight";
+        const preflightOutput=document.createElement("div");preflightOutput.className="module-action-note";preflightOutput.setAttribute("aria-live","polite");
+        preflightButton.addEventListener("click",async()=>{
+          if(preflightButton.disabled)return;
+          preflightButton.disabled=true;preflightButton.textContent="Checking project...";
+          preflightOutput.textContent="Checking content sections, linked media and review tasks...";
+          try{
+            const packText=String(data.content_pack||"");
+            const normalized=packText.toLowerCase();
+            const sectionChecks=[
+              ["Topic and angle",/topic\s*(?:&|and)\s*angle|topic\s*:/i.test(packText)],
+              ["Complete script",/complete script|full script|script\s*:/i.test(packText)],
+              ["Hook options",/hook options|hooks?\s*:/i.test(packText)],
+              ["Visual or scene plan",/scene[- ]by[- ]scene|visual plan|scene plan/i.test(packText)],
+              ["Voiceover or captions",/voiceover|on-screen captions|captions/i.test(packText)],
+              ["Thumbnail brief",/thumbnail brief|thumbnail\s*:/i.test(packText)],
+              ["Title options",/title options|titles?\s*:/i.test(packText)],
+              ["Description",/description\s*:/i.test(packText)],
+              ["Safety and copyright checklist",/safety.*copyright|copyright.*checklist|pre-publish safety/i.test(packText)]
+            ];
+            const mediaChecks=["Video Studio","Audio Studio","Image Studio"].map(studio=>{
+              const matches=linkedAssets.filter(asset=>String(asset.result?.studio||"")===studio);
+              const successful=matches.some(asset=>{const r=asset.result||{};const state=String(r.generation_status||asset.status||"").toLowerCase();return ["completed","success"].includes(state)||!!r.asset_url;});
+              const failed=matches.some(asset=>["failed","error"].includes(String(asset.result?.generation_status||asset.status||"").toLowerCase()));
+              return {studio,requested:matches.length>0,successful,failed};
+            });
+            const reviewDone=controls.filter(x=>x.input.checked).length;
+            const reviewTotal=controls.length;
+            const missingSections=sectionChecks.filter(x=>!x[1]).map(x=>x[0]);
+            const missingMedia=mediaChecks.filter(x=>!x.successful).map(x=>x.studio+(x.failed?" (failed request)":" (no confirmed output)"));
+            const humanReviewPending=reviewDone<reviewTotal;
+            const findings=[];
+            if(!packText.trim())findings.push("No saved content pack was found.");
+            if(missingSections.length)findings.push("Missing or unrecognized content sections: "+missingSections.join(", ")+".");
+            if(missingMedia.length)findings.push("Media output not confirmed: "+missingMedia.join(", ")+".");
+            if(humanReviewPending)findings.push("Human review checklist: "+reviewDone+"/"+reviewTotal+" complete.");
+            if(!findings.length)findings.push("Automated checks found no missing required sections or unconfirmed media outputs. Human final review is still required.");
+            const report={project_key:String(data.project_key||item.id),project_title:String(data.project_title||item.prompt||"Content production project"),checked_at:new Date().toISOString(),result:findings.length===1&&!humanReviewPending&&!missingSections.length&&!missingMedia.length&&!!packText.trim()?"ready_for_human_review":"needs_attention",section_checks:sectionChecks.map(x=>({name:x[0],present:x[1]})),media_checks:mediaChecks,review_completed:reviewDone,review_total:reviewTotal,findings};
+            preflightOutput.replaceChildren();
+            const verdict=document.createElement("p");verdict.textContent=report.result==="ready_for_human_review"?"Preflight result: Ready for human final review (not publish-approved).":"Preflight result: Needs attention.";
+            preflightOutput.appendChild(verdict);
+            findings.forEach(finding=>{const p=document.createElement("p");p.textContent="• "+finding;preflightOutput.appendChild(p);});
+            const sectionSummary=document.createElement("small");sectionSummary.textContent="Content sections detected: "+sectionChecks.filter(x=>x[1]).length+"/"+sectionChecks.length+". Media outputs confirmed: "+mediaChecks.filter(x=>x.successful).length+"/3.";
+            preflightOutput.appendChild(sectionSummary);
+            const {error:saveError}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"creative-project-assistant",module_name:"AI Production Assistant",action:"Automatic production preflight",prompt:item.prompt||"Content production project",result:report,status:report.result});
+            if(saveError)throw saveError;
+            const saved=document.createElement("p");saved.textContent="Preflight report saved to project history.";preflightOutput.appendChild(saved);
+          }catch(error){
+            const failed=document.createElement("p");failed.textContent="Preflight could not finish or save: "+(error?.message||String(error));preflightOutput.appendChild(failed);
+          }finally{preflightButton.disabled=false;preflightButton.textContent="Run automatic preflight";}
+        });
+        preflightPanel.append(preflightTitle,preflightNote,preflightButton,preflightOutput);
         const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Save production progress";
         const message=document.createElement("p");message.className="module-action-note";
         save.addEventListener("click",async()=>{

@@ -387,6 +387,26 @@
           }catch(error){message.textContent="Could not save progress: "+error.message;}
           finally{save.disabled=false;}
         });
+        const reopen=document.createElement("button");reopen.type="button";reopen.className="secondary-btn";reopen.textContent="Continue in Content Producer";
+        reopen.addEventListener("click",async()=>{
+          reopen.disabled=true;reopen.textContent="Opening Producer...";
+          try{
+            await openModule("producer","use");
+            const prompt=$("module-prompt");
+            if(prompt)prompt.value="Continue and improve this saved production project. Preserve useful approved material, clearly mark changes, and do not claim video/audio/image generation or publishing.\\n\\nSAVED CONTENT PACK:\\n"+String(data.content_pack||"").slice(0,10000);
+            const platform=$("producer-platform");
+            if(platform&&[...platform.options].some(x=>x.value===data.platform))platform.value=data.platform;
+            const duration=$("producer-duration");
+            if(duration&&[...duration.options].some(x=>x.value===data.duration))duration.value=data.duration;
+            const planned=$("producer-scheduled-at");
+            if(planned&&data.planned_at){
+              const dt=new Date(data.planned_at);
+              if(Number.isFinite(dt.getTime()))planned.value=new Date(dt.getTime()-dt.getTimezoneOffset()*60000).toISOString().slice(0,16);
+            }
+            if(prompt)prompt.focus();
+          }catch(error){say("Could not reopen project: "+error.message,true);}
+          finally{reopen.disabled=false;reopen.textContent="Continue in Content Producer";}
+        });
         const exportRow=document.createElement("div");exportRow.className="content-calendar-actions";
         const makeDownload=(filename,mime,content)=>{
           const blob=new Blob([content],{type:mime});
@@ -415,7 +435,7 @@
         const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="View content pack";
         const pack=document.createElement("pre");pack.className="producer-project-pack";pack.textContent=String(data.content_pack||"");
         details.append(summary,pack);
-        card.append(heading,meta,planned,progress,checklist,save,message,exportRow,details);list.appendChild(card);
+        card.append(heading,meta,planned,progress,checklist,save,message,reopen,exportRow,details);list.appendChild(card);
       });
     };
     try{await load();}catch(error){say("Could not load production projects: "+error.message,true);}
@@ -853,7 +873,7 @@
         try{
           const completed=checklistInputs.filter(x=>x.input.checked).map(x=>x.label);
           await recordModuleHistory("creative-projects","Creative Production Projects","Save production project",String($("module-prompt")?.value||"Content production"),{
-            content_pack:pack.slice(0,12000),platform:$("producer-platform")?.value||"YouTube Shorts",
+            project_key:crypto.randomUUID(),content_pack:pack.slice(0,12000),platform:$("producer-platform")?.value||"YouTube Shorts",
             planned_at:$("producer-scheduled-at")?.value||null,duration:$("producer-duration")?.value||"60 seconds",
             review_checklist:checklistInputs.map(x=>({task:x.label,complete:x.input.checked})),
             completed_review_items:completed.length,total_review_items:checklistInputs.length,

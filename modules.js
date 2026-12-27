@@ -407,6 +407,19 @@
           }catch(error){say("Could not reopen project: "+error.message,true);}
           finally{reopen.disabled=false;reopen.textContent="Continue in Content Producer";}
         });
+        const duplicate=document.createElement("button");duplicate.type="button";duplicate.className="secondary-btn";duplicate.textContent="Duplicate as new project";
+        duplicate.addEventListener("click",async()=>{
+          if(!window.confirm("Create a separate copy of this saved project? The original will remain unchanged."))return;
+          duplicate.disabled=true;duplicate.textContent="Duplicating...";
+          try{
+            const copy={...data,project_key:crypto.randomUUID(),copied_from:item.id,review_checklist:(Array.isArray(data.review_checklist)?data.review_checklist:[]).map(x=>({task:String(x.task||"Review item"),complete:false})),completed_review_items:0,total_review_items:Array.isArray(data.review_checklist)?data.review_checklist.length:0,publication_status:"draft_only_not_published"};
+            const {error:copyError}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"creative-projects",module_name:"Creative Production Projects",action:"Duplicate project",prompt:(item.prompt||"Content production project")+" (Copy)",result:copy,status:"saved"});
+            if(copyError)throw copyError;
+            say("A separate project copy was created. Reloading project list...");
+            await load();
+          }catch(error){message.textContent="Could not duplicate project: "+error.message;}
+          finally{duplicate.disabled=false;duplicate.textContent="Duplicate as new project";}
+        });
         const exportRow=document.createElement("div");exportRow.className="content-calendar-actions";
         const makeDownload=(filename,mime,content)=>{
           const blob=new Blob([content],{type:mime});
@@ -465,7 +478,7 @@
         const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="View latest content pack";
         const pack=document.createElement("pre");pack.className="producer-project-pack";pack.textContent=String(data.content_pack||"");
         details.append(summary,pack);
-        card.append(heading,meta,planned,progress,checklist,save,message,reopen,exportRow,versionDetails,details);list.appendChild(card);
+        card.append(heading,meta,planned,progress,checklist,save,message,reopen,duplicate,exportRow,versionDetails,details);list.appendChild(card);
       });
     };
     try{await load();}catch(error){say("Could not load production projects: "+error.message,true);}

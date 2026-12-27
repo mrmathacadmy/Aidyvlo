@@ -7,6 +7,7 @@
   let user = null;
   let busy = false;
   let savingPlan = false;
+  let healthBusy = false;
 
   const el = (tag, cls, value) => {
     const node = document.createElement(tag);
@@ -32,6 +33,31 @@
       el("p", "muted", "Save content ideas to your calendar and monitor production tasks.")
     );
     panel.appendChild(head);
+
+    const health = el("section", "content-calendar-card");
+    health.id = "aidyvlo-health-center";
+    health.appendChild(el("h3", "", "Dashboard & System Health Center"));
+    health.appendChild(el("p", "muted", "Account, database and module availability checks. Diagnostics are read-only and do not call paid AI services."));
+    const healthGrid = el("div", "automation-stats");
+    ["Account session", "Agent Tasks DB", "Content Calendar DB", "History DB", "Modules loaded"].forEach((label, index) => {
+      const card = el("div", "automation-stat");
+      card.append(el("span", "", label), el("strong", "", "Not checked"));
+      card.querySelector("strong").id = "aidyvlo-health-" + ["account","tasks","calendar","history","modules"][index];
+      healthGrid.appendChild(card);
+    });
+    health.appendChild(healthGrid);
+    const healthActions = el("div", "automation-actions");
+    const healthRefresh = el("button", "secondary-btn", "Run Diagnostics");
+    healthRefresh.type = "button";
+    healthRefresh.id = "aidyvlo-health-refresh";
+    healthRefresh.addEventListener("click", runHealthDiagnostics);
+    healthActions.appendChild(healthRefresh);
+    health.appendChild(healthActions);
+    const healthMessage = el("p", "automation-status", "Diagnostics have not run yet.");
+    healthMessage.id = "aidyvlo-health-message";
+    healthMessage.setAttribute("role", "status");
+    health.appendChild(healthMessage);
+    panel.appendChild(health);
 
     const runner = el("section", "content-calendar-card");
     runner.id = "ai-task-orchestrator";
@@ -346,6 +372,53 @@
     });
   }
 
+  function setHealthStatus(key, value) {
+    const node = document.getElementById("aidyvlo-health-" + key);
+    if (node) node.textContent = value;
+  }
+
+  async function runHealthDiagnostics() {
+    const message = document.getElementById("aidyvlo-health-message");
+    const button = document.getElementById("aidyvlo-health-refresh");
+    if (healthBusy) return;
+    if (!client || !user) {
+      setHealthStatus("account", "Login required");
+      if (message) message.textContent = "Please log in to run account diagnostics.";
+      return;
+    }
+    healthBusy = true;
+    if (button) { button.disabled = true; button.textContent = "Checking..."; }
+    if (message) message.textContent = "Checking database access. No AI requests or paid services will be called.";
+    setHealthStatus("account", "Connected");
+    const moduleGrid = document.getElementById("module-grid");
+    setHealthStatus("modules", moduleGrid ? String(moduleGrid.children.length) + " visible" : "Not found");
+    const checks = [
+      ["tasks", "aidyvlo_agent_tasks"],
+      ["calendar", "aidyvlo_content_calendar"],
+      ["history", "aidyvlo_module_history"]
+    ];
+    const results = await Promise.all(checks.map(async ([key, table]) => {
+      try {
+        const { error } = await client.from(table).select("id").eq("user_id", user.id).limit(1);
+        if (error) throw error;
+        setHealthStatus(key, "OK");
+        return { key, ok: true };
+      } catch (error) {
+        const short = String(error?.message || error).slice(0, 100);
+        setHealthStatus(key, "Error");
+        return { key, ok: false, message: short };
+      }
+    }));
+    const failed = results.filter(x => !x.ok);
+    if (message) {
+      message.textContent = failed.length
+        ? "Diagnostics finished. " + failed.length + " database check(s) need attention: " + failed.map(x => x.key + " — " + x.message).join(" | ")
+        : "Diagnostics passed for the account session and 3 database tables. This does not test AI provider billing, media generation, or background workers.";
+    }
+    healthBusy = false;
+    if (button) { button.disabled = false; button.textContent = "Run Diagnostics"; }
+  }
+
   async function loadStatus() {
     if (busy) return;
     const statusNode = document.getElementById("automation-status");
@@ -406,10 +479,10 @@
       return;
     }
     user = data?.session?.user || null;
-    if (user) loadStatus();
+    if (user) { loadStatus(); runHealthDiagnostics(); }
     client.auth.onAuthStateChange((_event, session) => {
       user = session?.user || null;
-      if (user) loadStatus();
+      if (user) { loadStatus(); runHealthDiagnostics(); }
       else {
         const s = document.getElementById("automation-status");
         if (s) s.textContent = "Please log in to view your automation data.";

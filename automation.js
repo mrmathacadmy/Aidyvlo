@@ -197,7 +197,7 @@
         const stage=orchestratorStages[i];
         setOrchestratorStatus("Step "+(i+1)+"/3: "+stage.name+"...");
         const previous=orchestratorState.outputs.map((x,index)=>x?"STAGE "+(index+1)+" — "+orchestratorStages[index].name+"\n"+x:"").filter(Boolean).join("\n\n");
-        const prompt="STRICT OUTPUT RULES: Follow the exact output format in the task. One short item per line. No greetings, prefaces, explanations, conclusions, generic tips, filler, markdown tables, or repeated information. Do not write anything outside the requested labels. Use plain text labels and line breaks. If information is unavailable, write NOT PROVIDED; never invent it.\n"+stage.instruction+"\nPROJECT GOAL: "+orchestratorState.goal+"\nAUDIENCE: "+(orchestratorState.audience||"General beginner audience")+"\nLANGUAGE: "+orchestratorState.language+"\nPREVIOUS DRAFTS (use only relevant facts; do not repeat them):\n"+previous+"\nDo not claim external browsing, media rendering, account access, publishing or execution.";
+        const prompt="STRICT OUTPUT RULES: Follow the exact output format in the task. One short item per line with NO EMPTY LINES between items. No greetings, prefaces, explanations, conclusions, generic tips, filler, markdown tables, or repeated information. Do not write anything outside the requested labels. Use plain text labels and line breaks. If information is unavailable, write NOT PROVIDED; never invent it.\n"+stage.instruction+"\nPROJECT GOAL: "+orchestratorState.goal+"\nAUDIENCE: "+(orchestratorState.audience||"General beginner audience")+"\nLANGUAGE: "+orchestratorState.language+"\nPREVIOUS DRAFTS (use only relevant facts; do not repeat them):\n"+previous+"\nDo not claim external browsing, media rendering, account access, publishing or execution.";
         const requestId=crypto.randomUUID();
         const {data,error}=await client.functions.invoke("aidyvlo-ai",{body:{action:"chat",prompt,request_id:requestId}});
         if(error)throw new Error(error.message||"AI request failed");
@@ -245,8 +245,19 @@
     orchestratorState.outputs.forEach((value,index)=>{
       if(!value)return;
       const card=el("article","automation-row");
+      card.style.padding="10px 12px";
+      card.style.margin="6px 0";
       card.append(el("strong","", "Step "+(index+1)+" · "+orchestratorStages[index].name));
-      const body=el("p","",value);body.style.whiteSpace="pre-wrap";
+      const body=el("div","");
+      body.style.whiteSpace="normal";
+      body.style.lineHeight="1.3";
+      body.style.marginTop="5px";
+      String(value).split(/\\r?\\n/).map(line=>line.trim()).filter(Boolean).forEach(line=>{
+        const row=el("div","",line);
+        row.style.margin="0";
+        row.style.padding="0";
+        body.appendChild(row);
+      });
       card.appendChild(body);target.appendChild(card);
     });
   }

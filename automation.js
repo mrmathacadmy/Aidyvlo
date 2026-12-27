@@ -184,8 +184,10 @@
     const retryButton=document.getElementById("orchestrator-retry");
     if(runButton)runButton.disabled=true;if(retryButton)retryButton.disabled=true;
     const start=retryOnly?orchestratorState.failedIndex:0;
+    let currentIndex=start;
     try{
       for(let i=start;i<orchestratorStages.length;i++){
+        currentIndex=i;
         const stage=orchestratorStages[i];
         setOrchestratorStatus("Step "+(i+1)+"/3: "+stage.name+"...");
         const previous=orchestratorState.outputs.map((x,index)=>x?"STAGE "+(index+1)+" — "+orchestratorStages[index].name+"\n"+x:"").filter(Boolean).join("\n\n");
@@ -209,7 +211,7 @@
       }
       setOrchestratorStatus("All 3 AI stages completed. Review every result before using it; nothing was rendered or published.");
     }catch(error){
-      const failed=Math.min(orchestratorState.outputs.filter(Boolean).length,2);
+      const failed=currentIndex;
       orchestratorState.failedIndex=failed;
       setOrchestratorStatus("Workflow paused at step "+(failed+1)+": "+(error?.message||String(error))+". Previous completed steps are saved in History.");
       try{

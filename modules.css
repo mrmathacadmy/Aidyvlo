@@ -100,3 +100,6 @@
 /* Document and data upload workflow */
 .module-analysis-upload{display:block;margin:10px 0;padding:12px;border:1px dashed var(--line);border-radius:10px;background:#fbfaff}
 .module-analysis-upload input[type=file]{display:block;width:100%;margin-top:8px;font-size:12px}
+
+
+.module-media-status{padding:10px 12px;margin:8px 0;border-radius:9px;background:#eef6ff;color:#17416b;font-size:13px;overflow-wrap:anywhere}.module-media-status.is-error{background:#fff0f0;color:#9b2424}

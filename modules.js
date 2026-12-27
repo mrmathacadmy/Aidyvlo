@@ -22,6 +22,7 @@
     {id:"brand",name:"Brand Manager",group:"Creator Tools",desc:"Create brand voice, style guides and content plans.",action:"chat",prefix:"Create a consistent brand guide and content direction.\n\n"},
     {id:"calendar",name:"AI Content Calendar",group:"Creator Tools",desc:"Plan a content calendar and publishing checklist.",action:"chat",prefix:"Create a content calendar with topic, format, draft date and review checklist. Do not publish anything.\n\n"},
     {id:"producer",name:"AI Daily Content Producer",group:"Creator Tools",desc:"Create a ready-to-review daily content pack: topic, script, scene plan, thumbnail brief and metadata.",action:"chat",prefix:"Act as an ethical content production assistant. Generate drafts only; do not claim live web research, create a rendered video, or publish anything.\n\n"},
+    {id:"creative-projects",name:"Creative Production Projects",group:"Creator Tools",desc:"Review saved content packs, track production checklist progress and reopen studio prompts.",action:"chat",prefix:""},
     {id:"thumbnail",name:"Thumbnail & Title Lab",group:"Creator Tools",desc:"Draft thumbnail concepts, titles and descriptions.",action:"chat",prefix:"Create truthful thumbnail concepts, titles and descriptions. Avoid misleading clickbait.\n\n"},
     {id:"community",name:"Community Manager",group:"Creator Tools",desc:"Draft respectful replies and moderation guidelines.",action:"chat",prefix:"Draft respectful community responses and moderation rules. Do not send messages.\n\n"},
     {id:"podcast",name:"Podcast Studio",group:"Creator Tools",desc:"Create podcast outlines, scripts and show notes.",action:"chat",prefix:"Create a podcast outline, host script and show notes.\n\n"},
@@ -217,6 +218,10 @@
       prompt.classList.add("hidden");
       run.classList.add("hidden");
       await renderContentCalendar(extra);
+    } else if(active.id==="creative-projects" && selected.id==="use") {
+      prompt.classList.add("hidden");
+      run.classList.add("hidden");
+      await renderCreativeProjects(extra);
     } else if(active.id==="tester" && selected.id==="use") {
       const urlLabel=document.createElement("label");urlLabel.className="field";urlLabel.textContent="Website / App URL";
       const urlInput=document.createElement("input");urlInput.type="url";urlInput.id="tester-target-url";urlInput.placeholder="https://your-site.example";urlInput.required=true;urlLabel.appendChild(urlInput);extra.appendChild(urlLabel);
@@ -331,6 +336,64 @@
     } catch(error) {
       console.warn("Aidyvlo history save failed:",error.message||error);
     }
+  }
+
+  async function renderCreativeProjects(host) {
+    const status=document.createElement("p");status.className="module-action-note";status.setAttribute("aria-live","polite");
+    const list=document.createElement("div");list.className="content-calendar-list";host.append(status,list);
+    const say=(message,isError=false)=>{status.textContent=message;status.classList.toggle("error",isError);};
+    const load=async()=>{
+      list.replaceChildren();say("Loading saved production projects...");
+      const {data,error}=await client.from("aidyvlo_module_history")
+        .select("id,action,prompt,result,status,created_at")
+        .eq("user_id",user.id).eq("module_id","creative-projects")
+        .order("created_at",{ascending:false}).limit(100);
+      if(error)throw error;
+      const projects=(data||[]).filter(x=>x.result&&x.result.content_pack);
+      say(projects.length+" saved project record(s). Checklist updates are saved as new history versions; nothing is rendered or published automatically.");
+      if(!projects.length){list.textContent="No saved production projects yet. Create a Content Pack in AI Daily Content Producer and choose Save production project.";return;}
+      const latest=new Map();
+      projects.forEach(item=>{
+        const key=String(item.result.project_key||item.id);
+        if(!latest.has(key))latest.set(key,item);
+      });
+      [...latest.values()].forEach(item=>{
+        const data=item.result||{};
+        const card=document.createElement("article");card.className="content-calendar-card";
+        const heading=document.createElement("strong");heading.textContent=item.prompt||"Content production project";
+        const meta=document.createElement("small");meta.textContent=(data.platform||"Platform not set")+" · "+(data.duration||"Duration not set")+" · Saved "+new Date(item.created_at).toLocaleString();
+        const planned=document.createElement("p");planned.textContent=data.planned_at?"Planned: "+new Date(data.planned_at).toLocaleString():"No planned time";
+        const checklist=document.createElement("div");checklist.className="producer-review-checklist";
+        const tasks=Array.isArray(data.review_checklist)?data.review_checklist:[];
+        const controls=[];
+        tasks.forEach(task=>{
+          const label=document.createElement("label");label.className="producer-review-item";
+          const input=document.createElement("input");input.type="checkbox";input.checked=!!task.complete;
+          const textNode=document.createElement("span");textNode.textContent=String(task.task||"Review item");
+          label.append(input,textNode);checklist.appendChild(label);controls.push({input,task:String(task.task||"Review item")});
+        });
+        const progress=document.createElement("small");
+        const updateProgress=()=>{progress.textContent=controls.filter(x=>x.input.checked).length+"/"+controls.length+" review items complete.";};
+        controls.forEach(x=>x.input.addEventListener("change",updateProgress));updateProgress();
+        const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Save checklist progress";
+        const message=document.createElement("p");message.className="module-action-note";
+        save.addEventListener("click",async()=>{
+          save.disabled=true;message.textContent="Saving checklist...";
+          try{
+            const next={...data,project_key:String(data.project_key||item.id),review_checklist:controls.map(x=>({task:x.task,complete:x.input.checked})),completed_review_items:controls.filter(x=>x.input.checked).length,total_review_items:controls.length,updated_from:item.id};
+            const {error:insertError}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"creative-projects",module_name:"Creative Production Projects",action:"Update review checklist",prompt:item.prompt||"Content production project",result:next,status:"updated"});
+            if(insertError)throw insertError;
+            message.textContent="Checklist progress saved.";
+          }catch(error){message.textContent="Could not save progress: "+error.message;}
+          finally{save.disabled=false;}
+        });
+        const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="View content pack";
+        const pack=document.createElement("pre");pack.className="producer-project-pack";pack.textContent=String(data.content_pack||"");
+        details.append(summary,pack);
+        card.append(heading,meta,planned,progress,checklist,save,message,details);list.appendChild(card);
+      });
+    };
+    try{await load();}catch(error){say("Could not load production projects: "+error.message,true);}
   }
 
   async function renderContentCalendar(host) {

@@ -107,3 +107,18 @@
 
 /* Social draft scheduling workspace */
 #social-target-platform,#social-scheduled-at{display:block;width:100%;margin-top:6px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text);font:inherit}.module-operation-intro{line-height:1.5}
+
+
+/* AI Content Calendar */
+.content-calendar-list{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.content-calendar-card{display:flex;flex-direction:column;gap:7px;padding:13px;border:1px solid var(--line);border-radius:11px;background:#fff}
+.content-calendar-card strong{font-size:13px;overflow-wrap:anywhere}
+.content-calendar-card small{font-size:11px;color:var(--muted)}
+.content-calendar-card p{font-size:12px;line-height:1.55;color:var(--muted);margin:2px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+.content-calendar-actions{display:flex;flex-wrap:wrap;gap:8px}
+.content-calendar-actions button{flex:1}
+.content-plan-form{display:flex;flex-direction:column;gap:9px;padding:13px;border:1px solid var(--line);border-radius:11px;background:#fcfbff}
+.content-plan-form .field{display:block;font-size:12px;font-weight:650}
+.content-plan-form input,.content-plan-form select,.content-plan-form textarea{display:block;box-sizing:border-box;width:100%;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text);font:inherit}
+.content-plan-form textarea{resize:vertical;min-height:75px}
+.content-plan-form button{margin-top:5px}

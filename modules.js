@@ -582,6 +582,15 @@
     if(active?.id==="code") { renderCodeStudio(data,$("module-prompt")?.value||""); return; }
     const out=$("module-output"); out.replaceChildren();
     const url=data?.url||data?.image_url||data?.video_url||data?.audio_url||data?.data?.url;
+    if(active?.id==="image"||active?.id==="video") {
+      const statusValue=String(data?.status??data?.state??data?.data?.status??"").toLowerCase();
+      const jobId=data?.job_id??data?.task_id??data?.request_id??data?.data?.job_id??data?.data?.task_id;
+      const status=document.createElement("p");
+      status.className="module-media-status";
+      status.textContent=statusValue==="completed"||statusValue==="success"?"Generation completed.":statusValue==="failed"||statusValue==="error"?"Generation failed.":statusValue==="queued"||statusValue==="pending"||statusValue==="processing"?"Generation "+statusValue+". Keep this page open; check History for the request record.":"Request received. Check the result below and your History.";
+      if(jobId) status.textContent+=" Job ID: "+String(jobId);
+      out.appendChild(status);
+    }
     if(typeof url==="string" && url) {
       let el;
       if(active.action==="video"){el=document.createElement("video");el.controls=true;}
@@ -636,8 +645,28 @@
       renderOutput(data);
       await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{text:String(data?.result??data?.reply??data?.text??data?.output??"Request completed").slice(0,10000),uploaded_file:uploadedAnalysisFile?.name||null,file_chars:uploadedAnalysisFile?.originalChars||0},"completed");
     } catch(e) {
-      out.textContent="Error: "+(e?.message||String(e));
-      await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{error:e?.message||String(e)},"failed");
+      const message=e?.message||String(e);
+      out.replaceChildren();
+      const errorText=document.createElement("p");
+      errorText.className="module-media-status is-error";
+      errorText.textContent="Generation failed: "+message;
+      out.appendChild(errorText);
+      if(active.id==="image"||active.id==="video") {
+        const retryNote=document.createElement("p");
+        retryNote.className="module-action-note";
+        retryNote.textContent="A retry sends a new generation request and may use credits again. Check your balance and the previous job status first.";
+        const retry=document.createElement("button");
+        retry.type="button";retry.className="secondary-btn";retry.textContent="Retry generation";
+        retry.addEventListener("click",()=>{
+          if(!window.confirm("Retry this "+active.name+" request? A new request may consume credits."))return;
+          retry.disabled=true;
+          $("module-prompt").value=prompt;
+          runModule();
+        });
+        out.append(retryNote,retry);
+      }
+      out.classList.remove("hidden");
+      await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{error:message,retry_available:active.id==="image"||active.id==="video"},"failed");
     }
     finally {running=false;btn.disabled=false;btn.textContent=activeOperation==="use"?"Start "+active.name:(MODULE_OPERATIONS.find(op=>op.id===activeOperation)?.label||"Run")+" · "+active.name;}
   }

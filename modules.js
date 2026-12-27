@@ -407,6 +407,24 @@
           }catch(error){say("Could not reopen project: "+error.message,true);}
           finally{reopen.disabled=false;reopen.textContent="Continue in Content Producer";}
         });
+        const rename=document.createElement("button");rename.type="button";rename.className="secondary-btn";rename.textContent="Rename project";
+        rename.addEventListener("click",async()=>{
+          const current=String(item.prompt||"Content production project");
+          const title=window.prompt("Enter a new project name:",current);
+          if(title===null)return;
+          const clean=title.trim().slice(0,120);
+          if(!clean){message.textContent="Project name cannot be empty.";return;}
+          if(clean===current)return;
+          rename.disabled=true;rename.textContent="Saving name...";
+          try{
+            const next={...data,project_key:String(data.project_key||item.id),renamed_from:item.id,project_title:clean};
+            const {error:renameError}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"creative-projects",module_name:"Creative Production Projects",action:"Rename project",prompt:clean,result:next,status:"updated"});
+            if(renameError)throw renameError;
+            say("Project renamed. A new history version was saved.");
+            await load();
+          }catch(error){message.textContent="Could not rename project: "+error.message;}
+          finally{rename.disabled=false;rename.textContent="Rename project";}
+        });
         const duplicate=document.createElement("button");duplicate.type="button";duplicate.className="secondary-btn";duplicate.textContent="Duplicate as new project";
         duplicate.addEventListener("click",async()=>{
           if(!window.confirm("Create a separate copy of this saved project? The original will remain unchanged."))return;
@@ -478,7 +496,7 @@
         const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="View latest content pack";
         const pack=document.createElement("pre");pack.className="producer-project-pack";pack.textContent=String(data.content_pack||"");
         details.append(summary,pack);
-        card.append(heading,meta,planned,progress,checklist,save,message,reopen,duplicate,exportRow,versionDetails,details);list.appendChild(card);
+        card.append(heading,meta,planned,progress,checklist,save,message,reopen,rename,duplicate,exportRow,versionDetails,details);list.appendChild(card);
       });
     };
     try{await load();}catch(error){say("Could not load production projects: "+error.message,true);}

@@ -35,6 +35,7 @@
     {id:"social",name:"Social Media Studio",group:"Creator Tools",desc:"Prepare platform-specific drafts and publishing checklists. Real account publishing is not connected yet.",action:"chat",prefix:"Create platform-specific social content drafts and a publishing checklist. Do not claim to connect accounts or publish.\n\n"}
   ];
   let client = null, user = null, active = null, activeOperation = "use", running = false;
+  let uploadedAnalysisFile = null;
   const modulePreferences = {};
   const $ = id => document.getElementById(id);
   const escapeText = value => String(value ?? "");
@@ -139,7 +140,47 @@
     intro.textContent=selected.hint;
     extra.appendChild(intro);
 
-    if(active.id==="tester" && selected.id==="use") {
+    uploadedAnalysisFile = null;
+    if((active.id==="documents" || active.id==="data") && selected.id==="use") {
+      const uploadLabel=document.createElement("label");
+      uploadLabel.className="field";
+      uploadLabel.textContent=active.id==="documents"?"Upload document (.txt, .md, .csv, .json)":"Upload dataset (.csv, .json)";
+      const fileInput=document.createElement("input");
+      fileInput.type="file";
+      fileInput.id="module-analysis-file";
+      fileInput.accept=active.id==="documents"?".txt,.md,.csv,.json,text/plain,text/csv,application/json":".csv,.json,text/csv,application/json";
+      const fileStatus=document.createElement("p");
+      fileStatus.className="module-action-note";
+      fileStatus.setAttribute("aria-live","polite");
+      fileStatus.textContent="Upload a text-based file up to 1 MB. PDF and spreadsheet binary files are not supported in this version. Remove personal or confidential data before uploading.";
+      fileInput.addEventListener("change",async()=>{
+        uploadedAnalysisFile=null;
+        const file=fileInput.files?.[0];
+        if(!file){fileStatus.textContent="No file selected.";return;}
+        const ext=file.name.split(".").pop().toLowerCase();
+        const allowed=active.id==="documents"?["txt","md","csv","json"]:["csv","json"];
+        if(!allowed.includes(ext)){fileInput.value="";fileStatus.textContent="Unsupported file type. Choose: "+allowed.join(", ");return;}
+        if(file.size>1024*1024){fileInput.value="";fileStatus.textContent="File is larger than 1 MB. Please use a smaller file.";return;}
+        fileStatus.textContent="Reading "+file.name+"...";
+        try{
+          const content=await file.text();
+          if(!content.trim())throw new Error("The file is empty.");
+          if(ext==="json")JSON.parse(content);
+          uploadedAnalysisFile={name:file.name,extension:ext,content:content.slice(0,100000),truncated:content.length>100000,originalChars:content.length};
+          fileStatus.textContent="Ready: "+file.name+" · "+content.length.toLocaleString()+" characters"+(content.length>100000?" (first 100,000 characters will be analyzed)":"");
+        }catch(error){
+          uploadedAnalysisFile=null;fileInput.value="";
+          fileStatus.textContent=ext==="json"?"Invalid JSON file: "+error.message:"Could not read file: "+error.message;
+        }
+      });
+      uploadLabel.appendChild(fileInput);
+      extra.append(uploadLabel,fileStatus);
+      prompt.placeholder=active.id==="documents"?"What should I extract or summarize? (Optional if a file is uploaded)":"What should I calculate or compare? (Optional if a dataset is uploaded)";
+      const quick=document.createElement("p");
+      quick.className="module-action-note";
+      quick.textContent=active.id==="documents"?"AI will produce an executive summary, key facts, important dates, action items and unanswered questions.":"AI will inspect columns, data quality, summary statistics, trends, comparisons and useful chart suggestions. Check important calculations before relying on them.";
+      extra.appendChild(quick);
+    } else if(active.id==="tester" && selected.id==="use") {
       const urlLabel=document.createElement("label");urlLabel.className="field";urlLabel.textContent="Website / App URL";
       const urlInput=document.createElement("input");urlInput.type="url";urlInput.id="tester-target-url";urlInput.placeholder="https://your-site.example";urlInput.required=true;urlLabel.appendChild(urlInput);extra.appendChild(urlLabel);
       const scopeLabel=document.createElement("label");scopeLabel.className="field";scopeLabel.textContent="Test category";
@@ -556,14 +597,25 @@
     if(running||!active) return;
     if(!user||!client){$("module-output").textContent="Please log in first.";$("module-output").classList.remove("hidden");return;}
     if(activeOperation==="settings"||activeOperation==="history") return;
-    const prompt=$("module-prompt").value.trim();
-    if(!prompt){$("module-prompt").focus();return;}
+    let prompt=$("module-prompt").value.trim();
+    if((active.id==="documents" || active.id==="data") && activeOperation==="use" && uploadedAnalysisFile && !prompt){
+      prompt=active.id==="documents"?"Summarize and extract the important information.":"Analyze the dataset and report the key findings.";
+    }
+    if(!prompt && !((active.id==="documents" || active.id==="data") && uploadedAnalysisFile)){$("module-prompt").focus();return;}
     running=true; const btn=$("module-run"); btn.disabled=true; btn.textContent="Working...";
     const out=$("module-output"); out.textContent="Aidyvlo is working..."; out.classList.remove("hidden");
     try {
       const operationLabel=(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label;
       const operationContext="Selected module: "+active.name+"\\nSelected action: "+operationLabel+"\\nUser task: ";
       let taskPrompt=operationContext+prompt;
+      if((active.id==="documents" || active.id==="data") && activeOperation==="use") {
+        if(!uploadedAnalysisFile)throw new Error("Upload a supported file first (.txt/.md/.csv/.json for documents; .csv/.json for data analysis).");
+        const file=uploadedAnalysisFile;
+        const analysisRules=active.id==="documents"
+          ?"Analyze the supplied document. Return concise sections: EXECUTIVE SUMMARY, KEY POINTS, IMPORTANT DATES/PEOPLE/AMOUNTS (only if present), ACTION ITEMS, RISKS OR AMBIGUITIES, QUESTIONS TO VERIFY. Do not invent facts. Clearly state if the supplied text is incomplete."
+          :"Analyze the supplied dataset. Return concise sections: DATASET OVERVIEW, DATA QUALITY ISSUES, KEY METRICS (show formulas or calculation method), TRENDS/COMPARISONS, OUTLIERS (only if supported), RECOMMENDED CHARTS, NEXT ACTION. State assumptions; do not fabricate calculations or values. If the dataset is too large or ambiguous, say so.";
+        taskPrompt=analysisRules+"\nUser's request: "+prompt+"\nUploaded filename: "+file.name+"\nFile format: "+file.extension+"\nContent"+(file.truncated?" (truncated to first 100,000 characters)":"")+":\n"+file.content;
+      }
       if(active.id==="code") {
         taskPrompt="Act as Aidyvlo Code Studio. Build the requested small web app as a complete, self-contained HTML document with inline CSS and JavaScript. Return ONLY one html code fence containing the entire document. Make it mobile responsive, accessible, functional and visually polished. Use no external scripts, remote assets, analytics, tracking, credential collection or network calls. Include basic input validation and helpful empty/error states. Ensure buttons and forms work locally in the preview. User request: "+prompt;
       }
@@ -582,7 +634,7 @@
       if(error) {let msg=error.message;try{const detail=await error.context?.json();msg=detail?.error||detail?.message||msg;}catch(_){} throw new Error(msg);}
       if(!data||data.success===false) throw new Error(data?.error||"No response from AI service.");
       renderOutput(data);
-      await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{text:String(data?.result??data?.reply??data?.text??data?.output??"Request completed").slice(0,10000)},"completed");
+      await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{text:String(data?.result??data?.reply??data?.text??data?.output??"Request completed").slice(0,10000),uploaded_file:uploadedAnalysisFile?.name||null,file_chars:uploadedAnalysisFile?.originalChars||0},"completed");
     } catch(e) {
       out.textContent="Error: "+(e?.message||String(e));
       await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{error:e?.message||String(e)},"failed");

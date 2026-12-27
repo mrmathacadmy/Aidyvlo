@@ -123,6 +123,32 @@
     const name=document.createElement("input");name.type="text";name.maxLength=100;name.placeholder="Workflow name";
     const steps=document.createElement("textarea");steps.rows=6;steps.placeholder="Add one step per line, e.g.\nResearch the topic\nDraft the content\nReview facts and rights\nApprove the final draft";
     const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Save workflow";
+    const suggest=document.createElement("button");suggest.type="button";suggest.className="secondary-btn";suggest.textContent="✨ Generate steps with AI";
+    suggest.addEventListener("click",async()=>{
+      const goal=name.value.trim();
+      if(!goal){say("First enter a workflow name or goal.");name.focus();return;}
+      if(!client||!user){say("Please log in to generate workflow steps.");return;}
+      suggest.disabled=true;suggest.textContent="Generating...";
+      try{
+        const existing=steps.value.trim();
+        const promptText="Create a practical checklist workflow for this goal: "+goal+". "+(existing?"Existing user notes/steps to improve: "+existing+". ":"")+"Return ONLY valid JSON in this exact shape: {\"steps\":[\"step 1\",\"step 2\"]}. Provide 5 to 12 concise, ordered, actionable steps. Include review/approval and safety checks where relevant. Do not claim to perform tasks, access accounts, publish, spend money, or execute external actions. No markdown fences or extra text.";
+        const {data,error}=await client.functions.invoke("aidyvlo-ai",{body:{action:"chat",prompt:promptText,request_id:crypto.randomUUID()}});
+        if(error)throw error;
+        if(!data||data.success===false)throw new Error(data?.error||"AI did not return a result.");
+        let raw=data?.result??data?.reply??data?.text??data?.output??data?.data?.result??"";
+        if(typeof raw!=="string")raw=JSON.stringify(raw);
+        raw=raw.trim().replace(/^```(?:json)?\s*/i,"").replace(/\s*```$/,"");
+        const start=raw.indexOf("{"),end=raw.lastIndexOf("}");
+        if(start>=0&&end>start)raw=raw.slice(start,end+1);
+        const parsed=JSON.parse(raw);
+        if(!Array.isArray(parsed.steps))throw new Error("AI response did not contain a steps array.");
+        const clean=parsed.steps.map(x=>String(x??"").trim().slice(0,300)).filter(Boolean).slice(0,12);
+        if(clean.length<3)throw new Error("AI returned too few usable steps. Try a clearer workflow goal.");
+        steps.value=clean.join("\n");say(clean.length+" AI steps added. Review and edit them before saving.");
+        steps.focus();
+      }catch(error){say("Could not generate steps: "+(error?.message||String(error)));}
+      finally{suggest.disabled=false;suggest.textContent="✨ Generate steps with AI";}
+    });
     const templates=document.createElement("div");templates.className="workflow-templates";
     const templateTitle=document.createElement("strong");templateTitle.textContent="Quick-start templates";
     templates.appendChild(templateTitle);
@@ -174,7 +200,7 @@
       finally{importButton.disabled=false;importFile.value="";}
     });
     importRow.append(importButton,importFile);
-    editor.append(name,steps,templates,importRow,save);host.append(note,dashboard,editor,saved);
+    editor.append(name,steps,suggest,templates,importRow,save);host.append(note,dashboard,editor,saved);
     const say=t=>{note.textContent=t;};
     let workflowCards=[];
     search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();workflowCards.forEach(x=>x.card.hidden=!!q&&!x.searchText.includes(q));});

@@ -666,15 +666,29 @@
         const progress=document.createElement("small");
         const updateProgress=()=>{progress.textContent=controls.filter(x=>x.input.checked).length+"/"+controls.length+" review items complete.";};
         controls.forEach(x=>x.input.addEventListener("change",updateProgress));updateProgress();
-        const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Save checklist progress";
+        const pipelineTitle=document.createElement("strong");pipelineTitle.textContent="Production pipeline";
+        const pipeline=document.createElement("div");pipeline.className="producer-review-checklist";
+        const defaults=["Topic and script approved","Visual clips prepared","Voiceover/audio prepared","Thumbnail prepared","Edit and captions reviewed","Final quality and rights approval"];
+        const stages=Array.isArray(data.production_stages)&&data.production_stages.length?data.production_stages:defaults.map(task=>({task,complete:false}));
+        const stageControls=[];
+        stages.forEach(stage=>{
+          const label=document.createElement("label");label.className="producer-review-item";
+          const input=document.createElement("input");input.type="checkbox";input.checked=!!stage.complete;
+          const textNode=document.createElement("span");textNode.textContent=String(stage.task||"Production stage");
+          label.append(input,textNode);pipeline.appendChild(label);stageControls.push({input,task:String(stage.task||"Production stage")});
+        });
+        const stageProgress=document.createElement("small");
+        const updateStages=()=>{stageProgress.textContent=stageControls.filter(x=>x.input.checked).length+"/"+stageControls.length+" production stages complete.";};
+        stageControls.forEach(x=>x.input.addEventListener("change",updateStages));updateStages();
+        const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Save production progress";
         const message=document.createElement("p");message.className="module-action-note";
         save.addEventListener("click",async()=>{
-          save.disabled=true;message.textContent="Saving checklist...";
+          save.disabled=true;message.textContent="Saving production progress...";
           try{
-            const next={...data,project_key:String(data.project_key||item.id),review_checklist:controls.map(x=>({task:x.task,complete:x.input.checked})),completed_review_items:controls.filter(x=>x.input.checked).length,total_review_items:controls.length,updated_from:item.id};
-            const {error:insertError}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"creative-projects",module_name:"Creative Production Projects",action:"Update review checklist",prompt:item.prompt||"Content production project",result:next,status:"updated"});
+            const next={...data,project_key:String(data.project_key||item.id),review_checklist:controls.map(x=>({task:x.task,complete:x.input.checked})),completed_review_items:controls.filter(x=>x.input.checked).length,total_review_items:controls.length,production_stages:stageControls.map(x=>({task:x.task,complete:x.input.checked})),completed_production_stages:stageControls.filter(x=>x.input.checked).length,total_production_stages:stageControls.length,updated_from:item.id};
+            const {error:insertError}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"creative-projects",module_name:"Creative Production Projects",action:"Update production pipeline",prompt:item.prompt||"Content production project",result:next,status:"updated"});
             if(insertError)throw insertError;
-            message.textContent="Checklist progress saved.";
+            message.textContent="Production pipeline and review progress saved.";
           }catch(error){message.textContent="Could not save progress: "+error.message;}
           finally{save.disabled=false;}
         });
@@ -801,7 +815,7 @@
         const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="View latest content pack";
         const pack=document.createElement("pre");pack.className="producer-project-pack";pack.textContent=String(data.content_pack||"");
         details.append(summary,pack);
-        card.append(heading,meta,planned,progress,checklist,save,message,reopen,rename,duplicate,exportRow,versionDetails,details);list.appendChild(card);
+        card.append(heading,meta,planned,pipelineTitle,pipeline,stageProgress,progress,checklist,save,message,reopen,rename,duplicate,exportRow,versionDetails,details);list.appendChild(card);
       });
     };
     try{await load();}catch(error){say("Could not load production projects: "+error.message,true);}

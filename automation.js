@@ -29,6 +29,35 @@
     );
     panel.appendChild(head);
 
+    const runner = el("section", "content-calendar-card");
+    runner.id = "ai-task-orchestrator";
+    runner.appendChild(el("h3", "", "AI Task Orchestrator"));
+    runner.appendChild(el("p", "muted", "Run a guided multi-step content workflow. Each stage uses the AI service and saves its result to History. This is user-started, not a background worker."));
+    const goalLabel=el("label","field","Topic / project goal");
+    const goal=el("textarea");goal.id="orchestrator-goal";goal.rows=3;goal.maxLength=2500;goal.required=true;goal.placeholder="Example: Create a Hindi educational short about how rain forms.";
+    goalLabel.appendChild(goal);runner.appendChild(goalLabel);
+    const options=el("div","content-plan-meta");
+    const audienceLabel=el("label","field","Audience");
+    const audience=el("input");audience.id="orchestrator-audience";audience.maxLength=120;audience.placeholder="School students, beginners...";
+    audienceLabel.appendChild(audience);
+    const orchestratorLanguageLabel=el("label","field","Language");
+    const orchestratorLanguage=el("select");orchestratorLanguage.id="orchestrator-language";
+    [["Hindi","Hindi"],["English","English"],["Hinglish","Hinglish"]].forEach(([v,l])=>{const o=el("option","",l);o.value=v;orchestratorLanguage.appendChild(o);});
+    orchestratorLanguageLabel.appendChild(orchestratorLanguage);options.append(audienceLabel,orchestratorLanguageLabel);runner.appendChild(options);
+    const consentLabel=el("label","field");
+    const consent=el("input");consent.type="checkbox";consent.id="orchestrator-consent";consent.required=true;
+    consentLabel.append(consent,document.createTextNode(" I understand this runs 3 AI requests and may use account credits. I will get a parent/guardian's approval before any paid usage."));
+    runner.appendChild(consentLabel);
+    const run=el("button","primary","Run 3-step workflow");run.type="button";run.id="orchestrator-run";
+    const retry=el("button","secondary-btn","Retry failed stage");retry.type="button";retry.id="orchestrator-retry";retry.disabled=true;
+    const controls=el("div","automation-actions");controls.append(run,retry);runner.appendChild(controls);
+    const progress=el("p","automation-status","Ready. Nothing runs until you press the button.");progress.id="orchestrator-progress";progress.setAttribute("role","status");
+    runner.appendChild(progress);
+    const results=el("div","automation-list");results.id="orchestrator-results";runner.appendChild(results);
+    panel.appendChild(runner);
+    run.addEventListener("click",()=>runOrchestrator(false));
+    retry.addEventListener("click",()=>runOrchestrator(true));
+
     const status = el("p", "automation-status", "Background automation is OFF until a worker is deployed and tested.");
     status.id = "automation-status";
     panel.appendChild(status);
@@ -129,6 +158,89 @@
     panel.appendChild(calendar);
 
     host.insertAdjacentElement("afterend", panel);
+  }
+
+
+  const orchestratorStages = [
+    {module:"producer",name:"Script & Storyboard",instruction:"Create a complete original short-form educational video script with a truthful hook, clear narration, scene-by-scene visual directions and on-screen captions. Do not claim to render a video."},
+    {module:"thumbnail",name:"Title & Thumbnail Brief",instruction:"Using the supplied topic and previous stage, create 5 accurate title options, a thumbnail composition brief, short description and relevant hashtags. Avoid misleading clickbait."},
+    {module:"accessibility",name:"Final Quality & Accessibility Review",instruction:"Review all previous outputs for factual claims that need verification, clarity, age-appropriateness, copyright concerns, accessibility and missing information. Return a prioritized correction checklist and a final ready-for-human-review summary. Do not approve publishing."}
+  ];
+  let orchestratorState = {goal:"",audience:"",language:"Hindi",outputs:[],failedIndex:-1,busy:false};
+
+  async function runOrchestrator(retryOnly) {
+    if(orchestratorState.busy)return;
+    if(!client||!user){setOrchestratorStatus("Please login first.");return;}
+    const goal=document.getElementById("orchestrator-goal")?.value.trim()||"";
+    const audience=document.getElementById("orchestrator-audience")?.value.trim()||"";
+    const language=document.getElementById("orchestrator-language")?.value||"Hindi";
+    const consent=document.getElementById("orchestrator-consent")?.checked;
+    if(!retryOnly && !goal){setOrchestratorStatus("Enter a topic or project goal.");return;}
+    if(!retryOnly && !consent){setOrchestratorStatus("Please confirm the 3-request credit notice first.");return;}
+    if(!retryOnly)orchestratorState={goal,audience,language,outputs:[],failedIndex:-1,busy:false};
+    if(retryOnly && orchestratorState.failedIndex<0){setOrchestratorStatus("There is no failed stage to retry.");return;}
+    orchestratorState.busy=true;
+    const runButton=document.getElementById("orchestrator-run");
+    const retryButton=document.getElementById("orchestrator-retry");
+    if(runButton)runButton.disabled=true;if(retryButton)retryButton.disabled=true;
+    const start=retryOnly?orchestratorState.failedIndex:0;
+    try{
+      for(let i=start;i<orchestratorStages.length;i++){
+        const stage=orchestratorStages[i];
+        setOrchestratorStatus("Step "+(i+1)+"/3: "+stage.name+"...");
+        const previous=orchestratorState.outputs.map((x,index)=>x?"STAGE "+(index+1)+" — "+orchestratorStages[index].name+"\n"+x:"").filter(Boolean).join("\n\n");
+        const prompt=stage.instruction+"\nProject goal: "+orchestratorState.goal+"\nAudience: "+(orchestratorState.audience||"General beginner audience")+"\nLanguage: "+orchestratorState.language+"\nPrevious workflow drafts (verify claims):\n"+previous+"\nReturn useful structured content. Do not claim external browsing, media rendering, account access, publishing or execution.";
+        const requestId=crypto.randomUUID();
+        const {data,error}=await client.functions.invoke("aidyvlo-ai",{body:{action:"chat",prompt,request_id:requestId}});
+        if(error)throw new Error(error.message||"AI request failed");
+        if(!data||data.success===false)throw new Error(data?.error||"No AI response");
+        const output=String(data.result??data.reply??data.text??data.output??"").trim();
+        if(!output)throw new Error("The AI service returned an empty result.");
+        orchestratorState.outputs[i]=output;
+        orchestratorState.failedIndex=-1;
+        const saved=await client.from("aidyvlo_module_history").insert({
+          user_id:user.id,module_id:"orchestrator",module_name:"AI Task Orchestrator",
+          action:stage.name,prompt:orchestratorState.goal,
+          result:{text:output.slice(0,10000),stage_index:i+1,stage_count:3,request_id:requestId,language:orchestratorState.language,audience:orchestratorState.audience},
+          status:"completed"
+        });
+        if(saved.error)throw saved.error;
+        renderOrchestratorResults();
+      }
+      setOrchestratorStatus("All 3 AI stages completed. Review every result before using it; nothing was rendered or published.");
+    }catch(error){
+      const failed=Math.min(orchestratorState.outputs.filter(Boolean).length,2);
+      orchestratorState.failedIndex=failed;
+      setOrchestratorStatus("Workflow paused at step "+(failed+1)+": "+(error?.message||String(error))+". Previous completed steps are saved in History.");
+      try{
+        await client.from("aidyvlo_module_history").insert({
+          user_id:user.id,module_id:"orchestrator",module_name:"AI Task Orchestrator",
+          action:"Failed · "+orchestratorStages[failed].name,prompt:orchestratorState.goal,
+          result:{error:String(error?.message||error).slice(0,1000),stage_index:failed+1},
+          status:"failed"
+        });
+      }catch(_){}
+    }finally{
+      orchestratorState.busy=false;
+      if(runButton)runButton.disabled=false;
+      if(retryButton)retryButton.disabled=orchestratorState.failedIndex<0;
+    }
+  }
+
+  function setOrchestratorStatus(message){
+    const node=document.getElementById("orchestrator-progress");if(node)node.textContent=message;
+  }
+
+  function renderOrchestratorResults(){
+    const target=document.getElementById("orchestrator-results");if(!target)return;
+    target.replaceChildren();
+    orchestratorState.outputs.forEach((value,index)=>{
+      if(!value)return;
+      const card=el("article","automation-row");
+      card.append(el("strong","", "Step "+(index+1)+" · "+orchestratorStages[index].name));
+      const body=el("p","",value);body.style.whiteSpace="pre-wrap";
+      card.appendChild(body);target.appendChild(card);
+    });
   }
 
   async function saveContentPlan(event) {

@@ -723,6 +723,27 @@
     } else {
       const pre=document.createElement("pre"); pre.textContent=escapeText(data?.result??data?.reply??data?.text??data?.output??JSON.stringify(data,null,2)); out.appendChild(pre);
     }
+    if(active?.id==="producer" && activeOperation==="use") {
+      const pack=String(data?.result??data?.reply??data?.text??data?.output??JSON.stringify(data,null,2));
+      const handoff=document.createElement("section");
+      handoff.className="producer-handoff";
+      const heading=document.createElement("h4");heading.textContent="Continue in Creative Studio";
+      const note=document.createElement("p");note.className="module-action-note";
+      note.textContent="Choose an action to prepare a prompt. Nothing is generated until you review it and press the Generate button in that studio.";
+      const video=document.createElement("button");video.type="button";video.className="secondary-btn";video.textContent="Prepare a video clip";
+      video.addEventListener("click",async()=>{
+        await openModule("video","use");
+        const field=$("module-prompt");
+        if(field) field.value="Create a short visual clip (5–10 seconds) based on this approved content pack. Focus on one strong scene, match the intended audience and tone, avoid text overlays unless legible, and do not invent factual visuals. Content pack:\n"+pack.slice(0,5000);
+      });
+      const thumbnail=document.createElement("button");thumbnail.type="button";thumbnail.className="secondary-btn";thumbnail.textContent="Prepare a thumbnail";
+      thumbnail.addEventListener("click",async()=>{
+        await openModule("image","use");
+        const field=$("module-prompt");
+        if(field) field.value="Create a clear, original video thumbnail concept as an image. Use a strong focal subject, high contrast, clean composition and minimal readable text. Avoid misleading imagery. Base it on this approved content pack:\n"+pack.slice(0,5000);
+      });
+      handoff.append(heading,note,video,thumbnail);out.appendChild(handoff);
+    }
     out.classList.remove("hidden");
   }
   async function runModule() {

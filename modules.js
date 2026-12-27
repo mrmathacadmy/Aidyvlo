@@ -387,10 +387,35 @@
           }catch(error){message.textContent="Could not save progress: "+error.message;}
           finally{save.disabled=false;}
         });
+        const exportRow=document.createElement("div");exportRow.className="content-calendar-actions";
+        const makeDownload=(filename,mime,content)=>{
+          const blob=new Blob([content],{type:mime});
+          const url=URL.createObjectURL(blob);
+          const link=document.createElement("a");link.href=url;link.download=filename;
+          document.body.appendChild(link);link.click();link.remove();
+          setTimeout(()=>URL.revokeObjectURL(url),1000);
+        };
+        const safeBase=String(item.prompt||"aidyvlo-project").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,48)||"aidyvlo-project";
+        const exportText=document.createElement("button");exportText.type="button";exportText.className="secondary-btn";exportText.textContent="Export production pack (.txt)";
+        exportText.addEventListener("click",()=>makeDownload(safeBase+"-production-pack.txt","text/plain;charset=utf-8",[
+          "AIDYVLO CREATIVE PRODUCTION PROJECT","Project: "+(item.prompt||"Untitled"),
+          "Platform: "+(data.platform||"Not set"),"Duration: "+(data.duration||"Not set"),
+          "Planned: "+(data.planned_at||"Not set"),"Review: "+controls.filter(x=>x.input.checked).length+"/"+controls.length,
+          "","REVIEW CHECKLIST",...controls.map(x=>(x.input.checked?"[x] ":"[ ] ")+x.task),
+          "","CONTENT PACK",String(data.content_pack||"")
+        ].join("\n")));
+        const exportJson=document.createElement("button");exportJson.type="button";exportJson.className="secondary-btn";exportJson.textContent="Export project data (.json)";
+        exportJson.addEventListener("click",()=>makeDownload(safeBase+"-project.json","application/json;charset=utf-8",JSON.stringify({
+          project:item.prompt||"Untitled",platform:data.platform||null,duration:data.duration||null,
+          planned_at:data.planned_at||null,content_pack:String(data.content_pack||""),
+          review_checklist:controls.map(x=>({task:x.task,complete:x.input.checked})),
+          exported_at:new Date().toISOString(),publication_status:"draft_only_not_published"
+        },null,2)));
+        exportRow.append(exportText,exportJson);
         const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="View content pack";
         const pack=document.createElement("pre");pack.className="producer-project-pack";pack.textContent=String(data.content_pack||"");
         details.append(summary,pack);
-        card.append(heading,meta,planned,progress,checklist,save,message,details);list.appendChild(card);
+        card.append(heading,meta,planned,progress,checklist,save,message,exportRow,details);list.appendChild(card);
       });
     };
     try{await load();}catch(error){say("Could not load production projects: "+error.message,true);}

@@ -146,7 +146,12 @@
           label.append(check,txt);stepList.appendChild(label);return {check,text:String(step.text||"Step")};
         });
         const progress=document.createElement("small");
+        const runner=document.createElement("p");runner.className="module-action-note";runner.setAttribute("aria-live","polite");runner.textContent="Ready to guide this workflow.";
         const update=()=>{progress.textContent=controls.filter(x=>x.check.checked).length+"/"+controls.length+" steps complete";};controls.forEach(x=>x.check.addEventListener("change",update));update();
+        const startNext=document.createElement("button");startNext.type="button";startNext.className="secondary-btn";startNext.textContent="Start / show next step";
+        startNext.addEventListener("click",()=>{const next=controls.findIndex(x=>!x.check.checked);if(next<0){runner.textContent="All steps are marked complete. Save your progress.";return;}controls[next].check.focus();runner.textContent="Step "+(next+1)+": "+controls[next].text+". Complete this task yourself, then mark it done.";});
+        const completeNext=document.createElement("button");completeNext.type="button";completeNext.className="secondary-btn";completeNext.textContent="Mark next step complete";
+        completeNext.addEventListener("click",()=>{const next=controls.findIndex(x=>!x.check.checked);if(next<0){runner.textContent="All steps are already complete.";return;}controls[next].check.checked=true;update();runner.textContent="Marked step "+(next+1)+" complete. Select Start / show next step to continue.";});
         const saveProgress=document.createElement("button");saveProgress.type="button";saveProgress.className="secondary-btn";saveProgress.textContent="Save run progress";
         saveProgress.addEventListener("click",async()=>{
           saveProgress.disabled=true;
@@ -161,7 +166,7 @@
         edit.addEventListener("click",()=>{name.value=item.prompt||"";steps.value=controls.map(x=>x.text).join("\n");editor.dataset.editKey=String(d.workflow_key);say("Edit the workflow above, then Save workflow.");});
         const reset=document.createElement("button");reset.type="button";reset.className="secondary-btn";reset.textContent="Start / reset checklist";
         reset.addEventListener("click",()=>{controls.forEach(x=>x.check.checked=false);update();say("Checklist reset. Complete steps as you perform them, then save progress.");});
-        card.append(title,meta,stepList,progress,saveProgress,edit,reset);saved.appendChild(card);
+        card.append(title,meta,stepList,progress,runner,startNext,completeNext,saveProgress,edit,reset);saved.appendChild(card);
       });
     };
     save.addEventListener("click",async()=>{

@@ -194,6 +194,10 @@
       extra.append(platformLabel,scheduleLabel,note);
       prompt.placeholder="Describe the post/video topic, audience, language, tone and any call to action...";
       run.textContent="Generate & Save Draft";
+    } else if(active.id==="calendar" && selected.id==="use") {
+      prompt.classList.add("hidden");
+      run.classList.add("hidden");
+      await renderContentCalendar(extra);
     } else if(active.id==="tester" && selected.id==="use") {
       const urlLabel=document.createElement("label");urlLabel.className="field";urlLabel.textContent="Website / App URL";
       const urlInput=document.createElement("input");urlInput.type="url";urlInput.id="tester-target-url";urlInput.placeholder="https://your-site.example";urlInput.required=true;urlLabel.appendChild(urlInput);extra.appendChild(urlLabel);
@@ -308,6 +312,91 @@
     } catch(error) {
       console.warn("Aidyvlo history save failed:",error.message||error);
     }
+  }
+
+  async function renderContentCalendar(host) {
+    const status=document.createElement("p");
+    status.className="module-action-note";
+    status.setAttribute("aria-live","polite");
+    status.textContent="Loading your saved social drafts...";
+    const list=document.createElement("div");
+    list.className="content-calendar-list";
+    host.append(status,list);
+    const say=(message,isError=false)=>{status.textContent=message;status.classList.toggle("error",isError);};
+    const load=async()=>{
+      list.replaceChildren();say("Loading saved drafts...");
+      const {data,error}=await client.from("aidyvlo_module_history")
+        .select("id,prompt,result,status,created_at")
+        .eq("user_id",user.id).eq("module_id","social")
+        .order("created_at",{ascending:false}).limit(200);
+      if(error)throw error;
+      const drafts=(data||[]).filter(item=>item.result&&item.result.platform&&item.result.scheduled_at)
+        .sort((a,b)=>Date.parse(a.result.scheduled_at)-Date.parse(b.result.scheduled_at));
+      say(drafts.length+" scheduled draft(s). Past dates are shown as overdue; nothing is automatically published.");
+      if(!drafts.length){list.textContent="No scheduled social drafts yet. Create one in Social Media Studio.";return;}
+      drafts.forEach(item=>{
+        const card=document.createElement("article");card.className="content-calendar-card";
+        const heading=document.createElement("strong");
+        heading.textContent=(item.result.platform||"Social")+" · "+new Date(item.result.scheduled_at).toLocaleString();
+        const state=document.createElement("small");
+        state.textContent=Date.parse(item.result.scheduled_at)<Date.now()?"Overdue · Draft only":"Upcoming · Draft only";
+        const preview=document.createElement("p");
+        preview.textContent=String(item.result.text||item.prompt||"").slice(0,420);
+        const actions=document.createElement("div");actions.className="content-calendar-actions";
+        const edit=document.createElement("button");edit.type="button";edit.className="secondary-btn";edit.textContent="Edit / Reschedule";
+        const remove=document.createElement("button");remove.type="button";remove.className="secondary-btn commerce-delete";remove.textContent="Delete draft";
+        edit.addEventListener("click",()=>showEditor(item));
+        remove.addEventListener("click",()=>removeDraft(item));
+        actions.append(edit,remove);card.append(heading,state,preview,actions);list.appendChild(card);
+      });
+    };
+    const showEditor=item=>{
+      list.replaceChildren();
+      const form=document.createElement("form");form.className="content-plan-form";
+      const platformLabel=document.createElement("label");platformLabel.className="field";platformLabel.textContent="Platform";
+      const platform=document.createElement("select");
+      ["YouTube","Instagram","Facebook","TikTok","LinkedIn","X"].forEach(name=>{const option=document.createElement("option");option.value=name;option.textContent=name;platform.appendChild(option);});
+      platform.value=item.result.platform||"YouTube";platformLabel.appendChild(platform);
+      const timeLabel=document.createElement("label");timeLabel.className="field";timeLabel.textContent="Planned date and time";
+      const time=document.createElement("input");time.type="datetime-local";
+      const parsed=Date.parse(item.result.scheduled_at);
+      if(Number.isFinite(parsed)){const d=new Date(parsed);time.value=new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);}
+      timeLabel.appendChild(time);
+      const briefLabel=document.createElement("label");briefLabel.className="field";briefLabel.textContent="Original brief";
+      const brief=document.createElement("textarea");brief.value=item.prompt||"";brief.rows=3;briefLabel.appendChild(brief);
+      const contentLabel=document.createElement("label");contentLabel.className="field";contentLabel.textContent="Draft content";
+      const content=document.createElement("textarea");content.value=String(item.result.text||"");content.rows=10;contentLabel.appendChild(content);
+      const save=document.createElement("button");save.type="submit";save.className="primary";save.textContent="Save changes";
+      const cancel=document.createElement("button");cancel.type="button";cancel.className="secondary-btn";cancel.textContent="Cancel";cancel.addEventListener("click",load);
+      form.append(platformLabel,timeLabel,briefLabel,contentLabel,save,cancel);list.appendChild(form);
+      form.addEventListener("submit",async event=>{
+        event.preventDefault();
+        if(!time.value||!Number.isFinite(Date.parse(time.value))){say("Choose a valid date and time.",true);return;}
+        if(!content.value.trim()){say("Draft content cannot be empty.",true);return;}
+        save.disabled=true;say("Saving draft changes...");
+        try{
+          const nextResult={...item.result,platform:platform.value,scheduled_at:new Date(time.value).toISOString(),text:content.value.trim(),publication_status:"draft_only_not_published"};
+          const {error}=await client.from("aidyvlo_module_history").update({prompt:brief.value.trim(),result:nextResult,status:"created"})
+            .eq("id",item.id).eq("user_id",user.id);
+          if(error)throw error;
+          await recordModuleHistory("calendar","AI Content Calendar","Updated social draft",brief.value.trim(),{source_draft_id:item.id,platform:platform.value,scheduled_at:nextResult.scheduled_at},"updated");
+          await load();
+        }catch(error){say("Could not save changes: "+error.message,true);}
+        finally{save.disabled=false;}
+      });
+      say("Edit the draft text, platform or planned time, then save.");
+    };
+    const removeDraft=async item=>{
+      if(!window.confirm("Delete this saved social draft? This cannot be undone."))return;
+      say("Deleting draft...");
+      try{
+        const {error}=await client.from("aidyvlo_module_history").delete().eq("id",item.id).eq("user_id",user.id);
+        if(error)throw error;
+        await recordModuleHistory("calendar","AI Content Calendar","Deleted social draft",item.prompt||"",{source_draft_id:item.id,platform:item.result.platform},"deleted");
+        await load();
+      }catch(error){say("Could not delete draft: "+error.message,true);}
+    };
+    try{await load();}catch(error){say("Calendar could not load: "+error.message+" Run the Content Calendar SQL migration and check table permissions.",true);}
   }
 
   async function renderPersistentHistory(moduleId,host) {

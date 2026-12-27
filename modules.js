@@ -587,7 +587,7 @@
       const jobId=data?.job_id??data?.task_id??data?.request_id??data?.data?.job_id??data?.data?.task_id;
       const status=document.createElement("p");
       status.className="module-media-status";
-      status.textContent=statusValue==="completed"||statusValue==="success"?"Generation completed.":statusValue==="failed"||statusValue==="error"?"Generation failed.":statusValue==="queued"||statusValue==="pending"||statusValue==="processing"?"Generation "+statusValue+". Keep this page open; check History for the request record.":"Request received. Check the result below and your History.";
+      status.textContent=statusValue==="completed"||statusValue==="success"?"Generation completed.":statusValue==="failed"||statusValue==="error"?"Generation failed.":statusValue==="queued"||statusValue==="pending"||statusValue==="processing"?"Generation "+statusValue+". Check History for the request record; live polling is not connected yet.":"Request received. Check the result below and your History.";
       if(jobId) status.textContent+=" Job ID: "+String(jobId);
       out.appendChild(status);
     }

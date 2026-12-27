@@ -16,11 +16,15 @@
   };
 
   function addPanel() {
-    const host = document.querySelector("#modules .modules-heading");
+    const host = document.querySelector("#modules");
     if (!host || document.getElementById("automation-monitor")) return;
 
     const panel = el("section", "automation-monitor");
     panel.id = "automation-monitor";
+    panel.style.display = "block";
+    panel.style.visibility = "visible";
+    panel.style.width = "100%";
+    panel.style.margin = "16px 0";
     const head = el("div", "automation-head");
     head.append(
       el("div", "", "AIDYVLO CONTENT PIPELINE"),
@@ -157,7 +161,9 @@
     calendar.id = "automation-calendar-list";
     panel.appendChild(calendar);
 
-    host.insertAdjacentElement("afterend", panel);
+    const anchor = document.getElementById("module-grid");
+    if (anchor && anchor.parentElement === host) host.insertBefore(panel, anchor);
+    else host.prepend(panel);
   }
 
 
@@ -400,7 +406,11 @@
     });
   }
 
+  function safeInit() {
+    try { init(); }
+    catch (error) { console.error("Aidyvlo automation init failed:", error); }
+  }
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init, { once: true });
-  } else init();
+    document.addEventListener("DOMContentLoaded", safeInit, { once: true });
+  } else safeInit();
 })();

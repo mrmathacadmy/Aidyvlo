@@ -36,6 +36,48 @@
     {id:"doctor",name:"AIDoctor Report Assistant",group:"Build & Test",desc:"Explain app error logs and diagnostic reports.",action:"chat",prefix:"Analyze the supplied software logs or report. Give possible causes, confidence and safe debugging steps.\n\n"},
     {id:"social",name:"Social Media Studio",group:"Creator Tools",desc:"Prepare platform-specific drafts and publishing checklists. Real account publishing is not connected yet.",action:"chat",prefix:"Create platform-specific social content drafts and a publishing checklist. Do not claim to connect accounts or publish.\n\n"}
   ];
+  const MODULE_INPUT_PROFILES = {
+    chat:[["need","Task type","select",["Explanation","Plan","Ideas","Problem solving","Writing"]]],
+    image:[["style","Image style","select",["Photorealistic","3D","Anime","Illustration","Cinematic"]],["ratio","Aspect ratio","select",["1:1","16:9","9:16","4:5"]]],
+    video:[["format","Video format","select",["Shorts","Reel","TikTok","Landscape"]],["duration","Duration","select",["5 sec","10 sec","15 sec","30 sec","60 sec"]]],
+    audio:[["language","Language","select",["Hindi","English","Hinglish"]],["voice","Voice style","select",["Natural","Energetic","Calm","Storytelling"]]],
+    code:[["kind","Build type","select",["Website","Web app","Game prototype","Android app concept"]],["tech","Technology preference","text"]],
+    research:[["topic","Research topic","text"],["url","Reference URL (optional)","url"],["depth","Depth","select",["Quick","Detailed","Fact check"]]],
+    learning:[["subject","Subject","text"],["level","Level","select",["Beginner","School","Intermediate","Advanced"]],["mode","Learning mode","select",["Explain","Step-by-step","Quiz","Revision"]]],
+    business:[["type","Business type","text"],["goal","Goal","select",["Planning","Operations","Customer growth","Budget"]]],
+    local:[["type","Business type","text"],["location","City / area","text"],["url","Website URL (optional)","url"]],
+    commerce:[["product","Product name","text"],["url","Product URL (optional)","url"],["facts","Verified product details","textarea"]],
+    accessibility:[["kind","Content type","select",["Website","Image","Video captions","Document","Social post"]],["content","Content to review","textarea"]],
+    meeting:[["kind","Meeting type","select",["Class","Project","Team","Interview"]],["notes","Notes / transcript","textarea"]],
+    workflow:[["goal","Workflow goal","text"],["trigger","Trigger","text"],["tools","Tools used","text"]],
+    brand:[["name","Brand name","text"],["industry","Industry","text"],["voice","Brand voice","select",["Friendly","Professional","Bold","Educational"]]],
+    calendar:[["platform","Platform","select",["YouTube","Instagram","Facebook","TikTok","LinkedIn"]],["niche","Content niche","text"],["frequency","Frequency","select",["3 times/week","5 times/week","Daily","Weekly"]]],
+    thumbnail:[["platform","Platform","select",["YouTube","Shorts/Reels","Podcast"]],["topic","Video topic","text"],["style","Style","select",["Bold","Minimal","Cinematic","Educational"]]],
+    community:[["platform","Platform","select",["YouTube","Instagram","Discord","Facebook"]],["context","Comment / context","textarea"]],
+    podcast:[["topic","Podcast topic","text"],["format","Format","select",["Solo","Interview","Panel","Story"]],["duration","Duration","select",["5 min","10 min","20 min","30 min"]]],
+    ads:[["product","Product / service","text"],["audience","Audience","text"],["platform","Ad platform","select",["YouTube","Instagram","Facebook","Search"]]],
+    presentation:[["topic","Topic","text"],["audience","Audience","text"],["slides","Slide count","select",["5","8","10","12","15"]]],
+    portfolio:[["role","Role / field","text"],["skills","Skills and experience","textarea"],["projects","Projects / achievements","textarea"]],
+    support:[["product","Product / service","text"],["issue","Customer issue","textarea"],["policy","Support policy (optional)","textarea"]],
+    database:[["db","Database","select",["Supabase/PostgreSQL","MySQL","SQLite","MongoDB"]],["task","Task","select",["Schema","SQL query","Migration","RLS","Debug error"]],["details","Schema / error details","textarea"]],
+    language:[["from","From language","text"],["to","To language","text"],["content","Text to translate","textarea"],["tone","Tone","select",["Natural","Formal","Friendly","Simple"]]],
+    growth:[["channel","Platform / channel","text"],["goal","Growth goal","select",["Reach","Engagement","Retention","Conversions"]],["metrics","Metrics / analytics","textarea"]]
+  };
+  function renderModuleInputProfile(module,host) {
+    const fields=MODULE_INPUT_PROFILES[module.id];if(!fields)return;
+    const panel=document.createElement("section");panel.className="module-input-profile";
+    const title=document.createElement("h4");title.textContent="Task details";panel.appendChild(title);
+    fields.forEach(([key,labelText,type,options])=>{
+      const label=document.createElement("label");label.className="field";label.textContent=labelText;
+      let control;
+      if(type==="select"){control=document.createElement("select");options.forEach(value=>{const option=document.createElement("option");option.value=value;option.textContent=value;control.appendChild(option);});}
+      else if(type==="textarea"){control=document.createElement("textarea");control.rows=3;control.maxLength=12000;}
+      else {control=document.createElement("input");control.type=type==="url"?"url":"text";control.maxLength=type==="url"?1000:3000;}
+      control.dataset.moduleInput=key;control.placeholder=type==="url"?"https://...":type==="textarea"?"Paste details here...":"Enter "+labelText.toLowerCase()+"...";
+      label.appendChild(control);panel.appendChild(label);
+    });
+    host.appendChild(panel);
+  }
   let client = null, user = null, active = null, activeOperation = "use", running = false;
   let activeProductionProject = null;
   let uploadedAnalysisFile = null;
@@ -599,6 +641,7 @@
       run.classList.add("hidden");
       await renderPersistentHistory(active.id,extra);
     } else {
+      if(selected.id==="use") renderModuleInputProfile(active,extra);
       const label=document.createElement("label"); label.className="field module-task-label";
       label.textContent=selected.id==="use"?"Your question or task":selected.id==="add"?"What should be created or added?":selected.id==="view"?"What should be viewed or managed?":selected.id==="edit"?"What should be changed?":"What exactly should be removed?";
       extra.insertBefore(label, prompt);
@@ -1451,6 +1494,11 @@
       if(!transcript && !context && !prompt)throw new Error("Paste the transcript/captions or add context so AI Doctor has material to review.");
       prompt="Video reference: "+parsed.href+"\\nTranscript/captions: "+transcript+"\\nAdditional context: "+context+"\\nUser's review request: "+prompt;
     }
+    const moduleInputValues={};
+    document.querySelectorAll("#module-extra [data-module-input]").forEach(control=>{
+      const value=String(control.value||"").trim();if(value)moduleInputValues[control.dataset.moduleInput]=value;
+    });
+    if(Object.keys(moduleInputValues).length)prompt=(prompt?prompt+"\\n\\n":"")+"Additional task details:\\n"+Object.entries(moduleInputValues).map(([key,value])=>key+": "+value).join("\\n");
     if(!prompt && !((active.id==="documents" || active.id==="data") && uploadedAnalysisFile)){$("module-prompt").focus();return;}
     running=true; const btn=$("module-run"); btn.disabled=true; btn.textContent="Working...";
     const out=$("module-output"); out.textContent="Aidyvlo is working..."; out.classList.remove("hidden");

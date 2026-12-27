@@ -213,7 +213,7 @@
       const rows=[...latest.values()];
       const totalSteps=rows.reduce((n,x)=>n+(Array.isArray(x.result?.steps)?x.result.steps.length:0),0);
       const doneSteps=rows.reduce((n,x)=>n+(Array.isArray(x.result?.steps)?x.result.steps.filter(z=>z.done).length:0),0);
-      summary.textContent=rows.length+" workflows · "+doneSteps+"/"+totalSteps+" checklist steps complete · Tracking only; no external actions run automatically.";
+      const today=new Date().toISOString().slice(0,10);const dueToday=rows.filter(x=>x.result?.due_at===today).length;const overdue=rows.filter(x=>x.result?.due_at&&x.result.due_at<today).length;summary.textContent=rows.length+" workflows · "+doneSteps+"/"+totalSteps+" steps complete · "+dueToday+" due today · "+overdue+" overdue · In-app tracking only; no background or push reminders.";
       say("Automation dashboard ready.");
       if(!latest.size){saved.textContent="No saved workflows yet.";return;}
       [...latest.values()].forEach(item=>{
@@ -244,6 +244,25 @@
           }catch(e){say("Could not save progress: "+e.message);}
           finally{saveProgress.disabled=false;}
         });
+        const dueWrap=document.createElement("div");dueWrap.className="content-calendar-actions";
+        const dueLabel=document.createElement("label");dueLabel.className="field";dueLabel.textContent="Workflow due date";
+        const dueInput=document.createElement("input");dueInput.type="date";dueInput.value=d.due_at?String(d.due_at).slice(0,10):"";
+        dueLabel.appendChild(dueInput);
+        const dueSave=document.createElement("button");dueSave.type="button";dueSave.className="secondary-btn";dueSave.textContent="Save due date";
+        const dueStatus=document.createElement("small");
+        const refreshDue=()=>{if(!d.due_at){dueStatus.textContent="No due date set.";return;}const due=new Date(String(d.due_at).slice(0,10)+"T23:59:59");const days=Math.ceil((due-Date.now())/86400000);dueStatus.textContent=days<0?"Overdue by "+Math.abs(days)+" day(s)":days===0?"Due today": "Due in "+days+" day(s)";};
+        refreshDue();
+        dueSave.addEventListener("click",async()=>{
+          if(dueInput.value&&dueInput.value<new Date().toISOString().slice(0,10)){say("Choose today or a future date.");return;}
+          dueSave.disabled=true;
+          try{
+            const next={...d,steps:controls.map(x=>({text:x.text,done:x.check.checked})),due_at:dueInput.value||null,updated_from:item.id,updated_at:new Date().toISOString()};
+            const {error:e}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"workflow",module_name:"Workflow Builder",action:"Set workflow due date",prompt:item.prompt,result:next,status:"saved"});
+            if(e)throw e;say(dueInput.value?"Workflow due date saved.":"Workflow due date cleared.");await load();
+          }catch(e){say("Could not save due date: "+e.message);}
+          finally{dueSave.disabled=false;}
+        });
+        dueWrap.append(dueLabel,dueSave,dueStatus);
         const edit=document.createElement("button");edit.type="button";edit.className="secondary-btn";edit.textContent="Edit workflow";
         edit.addEventListener("click",()=>{name.value=item.prompt||"";steps.value=controls.map(x=>x.text).join("\n");editor.dataset.editKey=String(d.workflow_key);say("Edit the workflow above, then Save workflow.");});
         const reset=document.createElement("button");reset.type="button";reset.className="secondary-btn";reset.textContent="Start / reset checklist";
@@ -321,7 +340,7 @@
           const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=(String(item.prompt||"workflow").replace(/[^a-z0-9-_]+/gi,"-").slice(0,60)||"workflow")+".json";link.click();URL.revokeObjectURL(url);
           say("Workflow JSON export prepared.");
         });
-        card.append(title,meta,stepList,progress,runner,startNext,completeNext,failNext,retryBlocked,saveProgress,edit,reset,duplicate,exportButton);saved.appendChild(card);
+        card.append(title,meta,stepList,progress,runner,startNext,completeNext,failNext,retryBlocked,saveProgress,dueWrap,reviewButton,edit,reset,duplicate,exportButton);saved.appendChild(card);
         workflowCards.push({card,searchText:[item.prompt,...controls.map(x=>x.text)].join(" ").toLowerCase()});
       });
       search.dispatchEvent(new Event("input"));

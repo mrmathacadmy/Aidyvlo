@@ -680,6 +680,24 @@
         const stageProgress=document.createElement("small");
         const updateStages=()=>{stageProgress.textContent=stageControls.filter(x=>x.input.checked).length+"/"+stageControls.length+" production stages complete.";};
         stageControls.forEach(x=>x.input.addEventListener("change",updateStages));updateStages();
+        const handoffRow=document.createElement("div");handoffRow.className="content-calendar-actions";
+        const prepareStudio=(moduleId,label,instruction)=>{
+          const button=document.createElement("button");button.type="button";button.className="secondary-btn";button.textContent=label;
+          button.addEventListener("click",async()=>{
+            button.disabled=true;button.textContent="Opening...";
+            try{
+              await openModule(moduleId,"use");
+              const field=$("module-prompt");
+              if(field)field.value=instruction+"\n\nProject: "+String(item.prompt||"Untitled project")+"\nPlatform: "+String(data.platform||"Not specified")+"\n\nAPPROVED CONTENT PACK:\n"+String(data.content_pack||"").slice(0,6500);
+              if(field)field.focus();
+            }catch(error){message.textContent="Could not open studio: "+(error?.message||String(error));}
+            finally{button.disabled=false;button.textContent=label;}
+          });
+          handoffRow.appendChild(button);
+        };
+        prepareStudio("video","Prepare video clip","Prepare one scene/clip that matches this saved production project. Review the prompt before generating.");
+        prepareStudio("audio","Prepare voiceover","Prepare narration based on the saved script. Exclude hashtags and production notes.");
+        prepareStudio("image","Prepare thumbnail","Prepare an original, accurate thumbnail image concept for this project.");
         const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Save production progress";
         const message=document.createElement("p");message.className="module-action-note";
         save.addEventListener("click",async()=>{
@@ -815,7 +833,7 @@
         const details=document.createElement("details");const summary=document.createElement("summary");summary.textContent="View latest content pack";
         const pack=document.createElement("pre");pack.className="producer-project-pack";pack.textContent=String(data.content_pack||"");
         details.append(summary,pack);
-        card.append(heading,meta,planned,pipelineTitle,pipeline,stageProgress,progress,checklist,save,message,reopen,rename,duplicate,exportRow,versionDetails,details);list.appendChild(card);
+        card.append(heading,meta,planned,pipelineTitle,pipeline,stageProgress,handoffRow,progress,checklist,save,message,reopen,rename,duplicate,exportRow,versionDetails,details);list.appendChild(card);
       });
     };
     try{await load();}catch(error){say("Could not load production projects: "+error.message,true);}

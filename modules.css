@@ -103,3 +103,7 @@
 
 
 .module-media-status{padding:10px 12px;margin:8px 0;border-radius:9px;background:#eef6ff;color:#17416b;font-size:13px;overflow-wrap:anywhere}.module-media-status.is-error{background:#fff0f0;color:#9b2424}
+
+
+/* Social draft scheduling workspace */
+#social-target-platform,#social-scheduled-at{display:block;width:100%;margin-top:6px;padding:11px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text);font:inherit}.module-operation-intro{line-height:1.5}

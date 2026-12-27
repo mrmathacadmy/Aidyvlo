@@ -423,7 +423,21 @@
     extra.appendChild(intro);
 
     uploadedAnalysisFile = null;
-    if((active.id==="documents" || active.id==="data") && selected.id==="use") {
+    if(active.id==="doctor" && selected.id==="use") {
+      const linkLabel=document.createElement("label");linkLabel.className="field";linkLabel.textContent="Public Reel / Video URL";
+      const linkInput=document.createElement("input");linkInput.type="url";linkInput.id="doctor-video-url";linkInput.placeholder="https://www.youtube.com/...";linkInput.autocomplete="url";
+      linkLabel.appendChild(linkInput);
+      const transcriptLabel=document.createElement("label");transcriptLabel.className="field";transcriptLabel.textContent="Video transcript / captions (recommended)";
+      const transcript=document.createElement("textarea");transcript.id="doctor-video-transcript";transcript.rows=7;transcript.maxLength=30000;transcript.placeholder="Paste spoken words, captions, or a scene-by-scene description...";
+      transcriptLabel.appendChild(transcript);
+      const contextLabel=document.createElement("label");contextLabel.className="field";contextLabel.textContent="Extra context (optional)";
+      const context=document.createElement("textarea");context.id="doctor-video-context";context.rows=3;context.maxLength=4000;context.placeholder="Platform, target audience, goal, retention drop-off point, or what feels wrong...";
+      contextLabel.appendChild(context);
+      const note=document.createElement("p");note.className="module-action-note";note.textContent="The link is saved as a reference; this version does not download or watch the video. For accurate feedback, paste captions/transcript and describe visuals. The report will separate evidence from things it cannot verify.";
+      extra.append(linkLabel,transcriptLabel,contextLabel,note);
+      prompt.placeholder="What do you want reviewed? e.g. diagnose why the opening feels weak (optional)...";
+      run.textContent="Analyze Reel / Video";
+    } else     if((active.id==="documents" || active.id==="data") && selected.id==="use") {
       const uploadLabel=document.createElement("label");
       uploadLabel.className="field module-analysis-upload";
       uploadLabel.textContent=active.id==="documents"?"Upload document (.txt, .md, .csv, .json)":"Upload dataset (.csv, .json)";
@@ -1428,6 +1442,15 @@
     if((active.id==="documents" || active.id==="data") && activeOperation==="use" && uploadedAnalysisFile && !prompt){
       prompt=active.id==="documents"?"Summarize and extract the important information.":"Analyze the dataset and report the key findings.";
     }
+    if(active.id==="doctor" && activeOperation==="use") {
+      const link=$("doctor-video-url")?.value.trim()||"";
+      let parsed;try{parsed=new URL(link);}catch(_){throw new Error("Paste a valid public video URL beginning with https://");}
+      if(!["https:","http:"].includes(parsed.protocol))throw new Error("Only HTTP or HTTPS video links are accepted.");
+      const transcript=$("doctor-video-transcript")?.value.trim()||"";
+      const context=$("doctor-video-context")?.value.trim()||"";
+      if(!transcript && !context && !prompt)throw new Error("Paste the transcript/captions or add context so AI Doctor has material to review.");
+      prompt="Video reference: "+parsed.href+"\\nTranscript/captions: "+transcript+"\\nAdditional context: "+context+"\\nUser's review request: "+prompt;
+    }
     if(!prompt && !((active.id==="documents" || active.id==="data") && uploadedAnalysisFile)){$("module-prompt").focus();return;}
     running=true; const btn=$("module-run"); btn.disabled=true; btn.textContent="Working...";
     const out=$("module-output"); out.textContent="Aidyvlo is working..."; out.classList.remove("hidden");
@@ -1442,6 +1465,9 @@
           ?"Analyze the supplied document. Return concise sections: EXECUTIVE SUMMARY, KEY POINTS, IMPORTANT DATES/PEOPLE/AMOUNTS (only if present), ACTION ITEMS, RISKS OR AMBIGUITIES, QUESTIONS TO VERIFY. Do not invent facts. Clearly state if the supplied text is incomplete."
           :"Analyze the supplied dataset. Return concise sections: DATASET OVERVIEW, DATA QUALITY ISSUES, KEY METRICS (show formulas or calculation method), TRENDS/COMPARISONS, OUTLIERS (only if supported), RECOMMENDED CHARTS, NEXT ACTION. State assumptions; do not fabricate calculations or values. If the dataset is too large or ambiguous, say so.";
         taskPrompt=analysisRules+"\nUser's request: "+prompt+"\nUploaded filename: "+file.name+"\nFile format: "+file.extension+"\nContent"+(file.truncated?" (truncated to first 100,000 characters)":"")+":\n"+file.content;
+      }
+      if(active.id==="doctor" && activeOperation==="use") {
+        taskPrompt="You are Aidyvlo AI Doctor, a careful short-form video coach. IMPORTANT: You have NOT watched or downloaded the linked video; treat its URL only as a reference. Analyze only the supplied transcript, captions and user context. Never pretend to inspect visuals, timing, sound, transitions, facial expressions or retention analytics unless explicitly described in the supplied text. If evidence is insufficient, say exactly what cannot be checked and request a transcript, screenshots or scene descriptions. Return: 1) QUICK VERDICT, 2) WHAT IS WORKING, 3) LIKELY MISTAKES with evidence and confidence (high/medium/low), 4) HOOK & FIRST-3-SECONDS review if transcript supports it, 5) SCRIPT/PACING/CLARITY issues, 6) CTA and audience-fit, 7) PRIORITIZED FIXES, 8) rewritten hook and improved short script, 9) checklist for the creator to verify visually/audio-wise. Be constructive, specific and age-appropriate; do not guarantee views or virality. Supplied material: "+prompt;
       }
       if(active.id==="code") {
         taskPrompt="Act as Aidyvlo Code Studio. Build the requested small web app as a complete, self-contained HTML document with inline CSS and JavaScript. Return ONLY one html code fence containing the entire document. Make it mobile responsive, accessible, functional and visually polished. Use no external scripts, remote assets, analytics, tracking, credential collection or network calls. Include basic input validation and helpful empty/error states. Ensure buttons and forms work locally in the preview. User request: "+prompt;

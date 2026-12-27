@@ -466,7 +466,79 @@
     if(operation==="add")showForm();else await loadList();
   }
 
+  function codeResponseText(data) {
+    return String(data?.result??data?.reply??data?.text??data?.output??data?.data?.result??"");
+  }
+
+  function extractRunnableHtml(raw) {
+    const fence=new RegExp("\\x60{3}(?:html|htm)?\\\\s*([\\\\s\\\\S]*?)\\x60{3}","i");
+    const match=raw.match(fence);
+    let code=(match?match[1]:raw).trim();
+    if(!code) throw new Error("AI response did not contain runnable HTML. Ask it to generate a complete single-file HTML app.");
+    if(!/<html[\\\\s>]/i.test(code) && !/<!doctype/i.test(code)) {
+      code="<!doctype html><html><head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\"></head><body>"+code+"</body></html>";
+    }
+    return code;
+  }
+
+  function renderCodeStudio(data, originalPrompt) {
+    const out=$("module-output");out.replaceChildren();out.classList.remove("hidden");
+    let code;
+    try { code=extractRunnableHtml(codeResponseText(data)); }
+    catch(error) { const msg=document.createElement("p");msg.textContent=error.message;out.appendChild(msg);return; }
+    const heading=document.createElement("h4");heading.textContent="Generated app · Live isolated preview";
+    const status=document.createElement("p");status.className="module-action-note";status.textContent="Preview runs in a sandboxed frame. Network access and same-origin access are blocked.";
+    const editor=document.createElement("textarea");editor.className="code-studio-editor";editor.value=code;editor.spellcheck=false;editor.setAttribute("aria-label","Generated HTML source");
+    const actions=document.createElement("div");actions.className="code-studio-actions";
+    const preview=document.createElement("button");preview.type="button";preview.className="primary-btn";preview.textContent="Run preview";
+    const copy=document.createElement("button");copy.type="button";copy.className="secondary-btn";copy.textContent="Copy code";
+    const fix=document.createElement("button");fix.type="button";fix.className="secondary-btn";fix.textContent="AI Fix code";
+    const frame=document.createElement("iframe");frame.className="code-studio-preview";frame.title="Generated code preview";frame.setAttribute("sandbox","allow-scripts");frame.referrerPolicy="no-referrer";
+    let runtimeErrors=[];
+    const runPreview=()=>{
+      runtimeErrors=[];
+      const probe="<script>window.onerror=function(m,s,l){parent.postMessage({type:'aidyvlo-preview-error',message:String(m),line:l||0},'*');};window.onunhandledrejection=function(e){parent.postMessage({type:'aidyvlo-preview-error',message:String(e.reason||'Unhandled promise rejection')},'*');};<"+"/script>";
+      const csp="<meta http-equiv=\\"Content-Security-Policy\\" content=\\"default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:\\">";
+      let html=editor.value;
+      if(/<head[\\\\s>]/i.test(html)) html=html.replace(/<head([^>]*)>/i,"<head$1>"+csp);
+      else html=html.replace(/<html([^>]*)>/i,"<html$1><head>"+csp+"</head>");
+      if(/<\\\\/body>/i.test(html)) html=html.replace(/<\\\\/body>/i,probe+"</body>");
+      else html+=probe;
+      frame.srcdoc=html;status.textContent="Preview refreshed. Checking for runtime errors...";
+    };
+    const onMessage=event=>{
+      if(event.source!==frame.contentWindow||event.data?.type!=="aidyvlo-preview-error")return;
+      runtimeErrors.push(String(event.data.message||"Runtime error").slice(0,500));
+      status.textContent="Preview runtime error: "+runtimeErrors[runtimeErrors.length-1];
+    };
+    window.addEventListener("message",onMessage);
+    preview.addEventListener("click",runPreview);
+    copy.addEventListener("click",async()=>{
+      try{await navigator.clipboard.writeText(editor.value);status.textContent="Code copied.";}
+      catch(_){editor.focus();editor.select();status.textContent="Select the code and copy it manually.";}
+    });
+    fix.addEventListener("click",async()=>{
+      if(running)return;
+      fix.disabled=true;status.textContent="Asking AI to review and fix the code...";
+      try{
+        const evidence=runtimeErrors.length?runtimeErrors.join("\\n"):"No runtime error was captured. Review the code for likely bugs and improve it.";
+        const repairPrompt="Repair this self-contained HTML/CSS/JavaScript app. Preserve the requested features. Return ONLY one complete runnable HTML document in a single html code fence. Do not add external scripts, tracking, network calls, or collect secrets. Original request: "+originalPrompt+"\\nPreview/runtime evidence: "+evidence+"\\nCurrent code:\\n"+editor.value;
+        const {data:fixed,error}=await client.functions.invoke("aidyvlo-ai",{body:{action:"chat",prompt:repairPrompt,request_id:crypto.randomUUID()}});
+        if(error)throw error;
+        if(!fixed||fixed.success===false)throw new Error(fixed?.error||"No repair response.");
+        renderCodeStudio(fixed,originalPrompt);
+        await recordModuleHistory("code","AI Code Studio","AI Fix code",originalPrompt,{text:codeResponseText(fixed).slice(0,10000),runtime_errors:runtimeErrors},"completed");
+      }catch(error){status.textContent="AI fix failed: "+(error.message||String(error));}
+      finally{fix.disabled=false;}
+    });
+    actions.append(preview,copy,fix);
+    const previewTitle=document.createElement("h4");previewTitle.textContent="Preview";
+    out.append(heading,status,editor,actions,previewTitle,frame);
+    runPreview();
+  }
+
   function renderOutput(data) {
+    if(active?.id==="code") { renderCodeStudio(data,$("module-prompt")?.value||""); return; }
     const out=$("module-output"); out.replaceChildren();
     const url=data?.url||data?.image_url||data?.video_url||data?.audio_url||data?.data?.url;
     if(typeof url==="string" && url) {
@@ -492,6 +564,9 @@
       const operationLabel=(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label;
       const operationContext="Selected module: "+active.name+"\\nSelected action: "+operationLabel+"\\nUser task: ";
       let taskPrompt=operationContext+prompt;
+      if(active.id==="code") {
+        taskPrompt="Act as Aidyvlo Code Studio. Build the requested small web app as a complete, self-contained HTML document with inline CSS and JavaScript. Return ONLY one html code fence containing the entire document. Make it mobile responsive, accessible, functional and visually polished. Use no external scripts, remote assets, analytics, tracking, credential collection or network calls. Include basic input validation and helpful empty/error states. Ensure buttons and forms work locally in the preview. User request: "+prompt;
+      }
       if(active.id==="tester") {
         const target=$("tester-target-url")?.value.trim()||"";
         let parsed;

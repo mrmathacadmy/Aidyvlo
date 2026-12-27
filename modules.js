@@ -80,6 +80,7 @@
   }
   let client = null, user = null, active = null, activeOperation = "use", running = false;
   let activeProductionProject = null;
+  let autoSaveOutputs = true;
   let uploadedAnalysisFile = null;
   const modulePreferences = {};
   const $ = id => document.getElementById(id);
@@ -677,6 +678,43 @@
     } catch(error) {
       console.warn("Aidyvlo history save failed:",error.message||error);
     }
+  }
+
+  function ensureAutoSaveControl() {
+    const host=$(".modules-heading");
+    if(!host || $("auto-save-module-outputs")) return;
+    let saved=true;
+    try { const stored=localStorage.getItem("aidyvlo:autoSaveOutputs"); if(stored!==null) saved=stored==="true"; } catch(_) {}
+    autoSaveOutputs=saved;
+    const label=document.createElement("label");
+    label.className="module-action-note";
+    label.style.display="inline-flex";label.style.alignItems="center";label.style.gap="8px";label.style.marginTop="10px";
+    const toggle=document.createElement("input");toggle.type="checkbox";toggle.id="auto-save-module-outputs";toggle.checked=autoSaveOutputs;
+    toggle.addEventListener("change",()=>{
+      autoSaveOutputs=toggle.checked;
+      try { localStorage.setItem("aidyvlo:autoSaveOutputs",String(autoSaveOutputs)); } catch(_) {}
+      const note=$("auto-save-module-status");
+      if(note) note.textContent=autoSaveOutputs?"New successful text outputs will be saved automatically to each module's View / Manage list.":"Automatic output saving is off.";
+    });
+    const text=document.createElement("span");text.textContent="Automatically save successful text outputs";
+    label.append(toggle,text);
+    const note=document.createElement("p");note.id="auto-save-module-status";note.className="module-action-note";
+    note.textContent=autoSaveOutputs?"New successful text outputs will be saved automatically to each module's View / Manage list.":"Automatic output saving is off.";
+    host.append(label,note);
+  }
+
+  async function autoSaveModuleOutput(module,prompt,outputText,requestId) {
+    if(!autoSaveOutputs || !client || !user) return false;
+    const content=String(outputText||"").trim();
+    if(!content || content==="Request completed" || content.length<8) return false;
+    const title=(String(prompt||"").trim().split(/\\s+/).slice(0,8).join(" ") || module.name+" result").slice(0,180);
+    const {error}=await client.from("aidyvlo_module_items").insert({
+      user_id:user.id,module_id:module.id,module_name:module.name,title,
+      content:content.slice(0,20000),item_type:"ai_output",status:"active",
+      metadata:{source:"automatic_successful_output",request_id:requestId||null,saved_at:new Date().toISOString()}
+    });
+    if(error) throw error;
+    return true;
   }
 
   async function renderCreativeProjects(host) {
@@ -1581,6 +1619,12 @@
       const outputText=String(data?.result??data?.reply??data?.text??data?.output??"Request completed").slice(0,10000);
       const isProducer=active.id==="producer"&&activeOperation==="use";
       await recordModuleHistory(isProducer?"social":active.id,isProducer?"Social Media Studio":active.name,isProducer?"AI Daily Content Producer · Draft Pack":(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{text:outputText,uploaded_file:uploadedAnalysisFile?.name||null,file_chars:uploadedAnalysisFile?.originalChars||0,...(active.id==="social"&&activeOperation==="use"?{platform:$("social-target-platform")?.value||"YouTube",scheduled_at:$("social-scheduled-at")?.value||null,publication_status:"draft_only_not_published"}:{}),...(isProducer?{platform:$("producer-platform")?.value||"YouTube Shorts",scheduled_at:new Date($("producer-scheduled-at").value).toISOString(),publication_status:"draft_only_not_published",content_pack:true}: {})},(active.id==="social"&&activeOperation==="use")||isProducer?"created":"completed");
+      try {
+        const saved=await autoSaveModuleOutput(active,prompt,outputText,payload.request_id);
+        if(saved) { const note=document.createElement("p");note.className="module-action-note";note.textContent="Automatically saved to "+active.name+" → View / Manage.";out.appendChild(note); }
+      } catch(saveError) {
+        const note=document.createElement("p");note.className="module-action-note";note.textContent="AI result is ready, but automatic saving failed: "+(saveError?.message||String(saveError))+". Check the universal module-items SQL migration and permissions.";out.appendChild(note);
+      }
       if(activeProductionProject && ["image","video","audio"].includes(active.id) && activeOperation==="use") {
         const mediaStatus=String(data?.status??data?.state??data?.data?.status??"received").toLowerCase();
         const jobId=data?.job_id??data?.task_id??data?.request_id??data?.data?.job_id??data?.data?.task_id??null;
@@ -1629,6 +1673,7 @@
   }
   async function init() {
     renderModules();
+    ensureAutoSaveControl();
     const tz=Intl.DateTimeFormat().resolvedOptions().timeZone||"UTC"; if($("daily-timezone")) $("daily-timezone").value=tz;
     $("all-modules-open")?.addEventListener("click",()=>{navigate("modules");$("sidebar")?.classList.remove("open");});
     $("module-close")?.addEventListener("click",()=>$("module-workspace").classList.add("hidden"));

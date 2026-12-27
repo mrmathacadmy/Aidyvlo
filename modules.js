@@ -328,6 +328,7 @@
       title.textContent=(item.action||"Action")+" · "+new Date(item.created_at).toLocaleString()+" · "+(item.status||"completed");
       const detail=document.createElement("p");detail.textContent=item.prompt||"No prompt saved.";
       card.append(title,detail);
+      if(item.result?.platform){const schedule=document.createElement("p");schedule.textContent="Platform: "+item.result.platform+" · Planned: "+(item.result.scheduled_at?new Date(item.result.scheduled_at).toLocaleString():"Not set")+" · Status: Draft only (not published)";card.appendChild(schedule);}
       const resultText=item.result?.text||item.result?.summary||"";
       if(resultText){const result=document.createElement("p");result.textContent="Result: "+String(resultText).slice(0,1200);card.appendChild(result);}
       list.appendChild(card);

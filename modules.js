@@ -471,12 +471,12 @@
   }
 
   function extractRunnableHtml(raw) {
-    const fence=new RegExp("\\x60{3}(?:html|htm)?\\\\s*([\\\\s\\\\S]*?)\\x60{3}","i");
+    const fence=new RegExp("\\x60{3}(?:html|htm)?\\s*([\\s\\S]*?)\\x60{3}","i");
     const match=raw.match(fence);
     let code=(match?match[1]:raw).trim();
     if(!code) throw new Error("AI response did not contain runnable HTML. Ask it to generate a complete single-file HTML app.");
-    if(!/<html[\\\\s>]/i.test(code) && !/<!doctype/i.test(code)) {
-      code="<!doctype html><html><head><meta charset=\\"utf-8\\"><meta name=\\"viewport\\" content=\\"width=device-width,initial-scale=1\\"></head><body>"+code+"</body></html>";
+    if(!/<html[\s>]/i.test(code) && !/<!doctype/i.test(code)) {
+      code="<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"></head><body>"+code+"</body></html>";
     }
     return code;
   }
@@ -498,11 +498,11 @@
     const runPreview=()=>{
       runtimeErrors=[];
       const probe="<script>window.onerror=function(m,s,l){parent.postMessage({type:'aidyvlo-preview-error',message:String(m),line:l||0},'*');};window.onunhandledrejection=function(e){parent.postMessage({type:'aidyvlo-preview-error',message:String(e.reason||'Unhandled promise rejection')},'*');};<"+"/script>";
-      const csp="<meta http-equiv=\\"Content-Security-Policy\\" content=\\"default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:\\">";
+      const csp="<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:\">";
       let html=editor.value;
-      if(/<head[\\\\s>]/i.test(html)) html=html.replace(/<head([^>]*)>/i,"<head$1>"+csp);
+      if(/<head[\s>]/i.test(html)) html=html.replace(/<head([^>]*)>/i,"<head$1>"+csp);
       else html=html.replace(/<html([^>]*)>/i,"<html$1><head>"+csp+"</head>");
-      if(/<\\\\/body>/i.test(html)) html=html.replace(/<\\\\/body>/i,probe+"</body>");
+      if(/<\/body>/i.test(html)) html=html.replace(/<\/body>/i,probe+"</body>");
       else html+=probe;
       frame.srcdoc=html;status.textContent="Preview refreshed. Checking for runtime errors...";
     };
@@ -521,8 +521,8 @@
       if(running)return;
       fix.disabled=true;status.textContent="Asking AI to review and fix the code...";
       try{
-        const evidence=runtimeErrors.length?runtimeErrors.join("\\n"):"No runtime error was captured. Review the code for likely bugs and improve it.";
-        const repairPrompt="Repair this self-contained HTML/CSS/JavaScript app. Preserve the requested features. Return ONLY one complete runnable HTML document in a single html code fence. Do not add external scripts, tracking, network calls, or collect secrets. Original request: "+originalPrompt+"\\nPreview/runtime evidence: "+evidence+"\\nCurrent code:\\n"+editor.value;
+        const evidence=runtimeErrors.length?runtimeErrors.join("\n"):"No runtime error was captured. Review the code for likely bugs and improve it.";
+        const repairPrompt="Repair this self-contained HTML/CSS/JavaScript app. Preserve the requested features. Return ONLY one complete runnable HTML document in a single html code fence. Do not add external scripts, tracking, network calls, or collect secrets. Original request: "+originalPrompt+"\nPreview/runtime evidence: "+evidence+"\nCurrent code:\n"+editor.value;
         const {data:fixed,error}=await client.functions.invoke("aidyvlo-ai",{body:{action:"chat",prompt:repairPrompt,request_id:crypto.randomUUID()}});
         if(error)throw error;
         if(!fixed||fixed.success===false)throw new Error(fixed?.error||"No repair response.");

@@ -143,7 +143,7 @@
     uploadedAnalysisFile = null;
     if((active.id==="documents" || active.id==="data") && selected.id==="use") {
       const uploadLabel=document.createElement("label");
-      uploadLabel.className="field";
+      uploadLabel.className="field module-analysis-upload";
       uploadLabel.textContent=active.id==="documents"?"Upload document (.txt, .md, .csv, .json)":"Upload dataset (.csv, .json)";
       const fileInput=document.createElement("input");
       fileInput.type="file";

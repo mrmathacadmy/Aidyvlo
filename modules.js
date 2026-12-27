@@ -124,15 +124,27 @@
     const steps=document.createElement("textarea");steps.rows=6;steps.placeholder="Add one step per line, e.g.\nResearch the topic\nDraft the content\nReview facts and rights\nApprove the final draft";
     const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Save workflow";
     const saved=document.createElement("div");saved.className="content-calendar-list";
-    editor.append(name,steps,save);host.append(note,editor,saved);
+    const dashboard=document.createElement("section");dashboard.className="content-calendar-card";
+    const search=document.createElement("input");search.type="search";search.placeholder="Search workflows by name or step...";
+    const summary=document.createElement("p");summary.className="module-action-note";
+    const activity=document.createElement("div");activity.className="content-calendar-list";
+    const activityTitle=document.createElement("strong");activityTitle.textContent="Recent workflow activity";
+    dashboard.append(search,summary,activityTitle,activity);
+    editor.append(name,steps,save);host.append(note,dashboard,editor,saved);
     const say=t=>{note.textContent=t;};
+    let workflowCards=[];
+    search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();workflowCards.forEach(x=>x.card.hidden=!!q&&!x.searchText.includes(q));});
     const load=async()=>{
-      saved.replaceChildren();say("Loading saved workflows...");
+      saved.replaceChildren();activity.replaceChildren();workflowCards=[];say("Loading saved workflows...");
       const {data,error}=await client.from("aidyvlo_module_history").select("id,prompt,result,status,created_at").eq("user_id",user.id).eq("module_id","workflow").order("created_at",{ascending:false}).limit(100);
       if(error)throw error;
       const latest=new Map();
       (data||[]).filter(x=>x.result&&x.result.workflow_key).forEach(x=>{if(!latest.has(String(x.result.workflow_key)))latest.set(String(x.result.workflow_key),x);});
-      say(latest.size+" saved workflow(s). Running a workflow here means tracking its steps; connected services are not executed automatically.");
+      const rows=[...latest.values()];
+      const totalSteps=rows.reduce((n,x)=>n+(Array.isArray(x.result?.steps)?x.result.steps.length:0),0);
+      const doneSteps=rows.reduce((n,x)=>n+(Array.isArray(x.result?.steps)?x.result.steps.filter(z=>z.done).length:0),0);
+      summary.textContent=rows.length+" workflows · "+doneSteps+"/"+totalSteps+" checklist steps complete · Tracking only; no external actions run automatically.";
+      say("Automation dashboard ready.");
       if(!latest.size){saved.textContent="No saved workflows yet.";return;}
       [...latest.values()].forEach(item=>{
         const d=item.result||{};const card=document.createElement("article");card.className="content-calendar-card";
@@ -167,7 +179,12 @@
         const reset=document.createElement("button");reset.type="button";reset.className="secondary-btn";reset.textContent="Start / reset checklist";
         reset.addEventListener("click",()=>{controls.forEach(x=>x.check.checked=false);update();say("Checklist reset. Complete steps as you perform them, then save progress.");});
         card.append(title,meta,stepList,progress,runner,startNext,completeNext,saveProgress,edit,reset);saved.appendChild(card);
+        workflowCards.push({card,searchText:[item.prompt,...controls.map(x=>x.text)].join(" ").toLowerCase()});
       });
+      search.dispatchEvent(new Event("input"));
+      const {data:logs,error:logError}=await client.from("aidyvlo_module_history").select("id,prompt,action,status,created_at").eq("user_id",user.id).eq("module_id","workflow").order("created_at",{ascending:false}).limit(12);
+      if(!logError && logs?.length){logs.forEach(log=>{const line=document.createElement("p");line.className="module-action-note";line.textContent=new Date(log.created_at).toLocaleString()+" · "+(log.action||"Workflow update")+" · "+(log.status||"saved")+" · "+(log.prompt||"Untitled");activity.appendChild(line);});}
+      else activity.textContent=logError?"Activity history unavailable: "+logError.message:"No workflow activity yet.";
     };
     save.addEventListener("click",async()=>{
       const title=name.value.trim();const lines=steps.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,30);

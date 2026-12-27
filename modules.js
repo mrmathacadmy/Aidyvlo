@@ -178,7 +178,39 @@
         edit.addEventListener("click",()=>{name.value=item.prompt||"";steps.value=controls.map(x=>x.text).join("\n");editor.dataset.editKey=String(d.workflow_key);say("Edit the workflow above, then Save workflow.");});
         const reset=document.createElement("button");reset.type="button";reset.className="secondary-btn";reset.textContent="Start / reset checklist";
         reset.addEventListener("click",()=>{controls.forEach(x=>x.check.checked=false);update();say("Checklist reset. Complete steps as you perform them, then save progress.");});
-        card.append(title,meta,stepList,progress,runner,startNext,completeNext,saveProgress,edit,reset);saved.appendChild(card);
+        const failNext=document.createElement("button");failNext.type="button";failNext.className="secondary-btn";failNext.textContent="Mark next step blocked";
+        failNext.addEventListener("click",async()=>{
+          const index=controls.findIndex(x=>!x.check.checked);
+          if(index<0){runner.textContent="There is no incomplete step to mark blocked.";return;}
+          const reason=window.prompt("Optional: what blocked this step?","");if(reason===null)return;
+          failNext.disabled=true;
+          try{
+            const next={...d,steps:controls.map(x=>({text:x.text,done:x.check.checked})),failed_step_index:index,failure_note:reason.trim(),updated_from:item.id};
+            const {error:e}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"workflow",module_name:"Workflow Builder",action:"Mark workflow step blocked",prompt:item.prompt,result:next,status:"blocked"});
+            if(e)throw e;
+            runner.textContent="Step "+(index+1)+" marked blocked. Reason: "+(reason.trim()||"Not provided")+". Use Retry blocked step after resolving the issue.";
+            say("Blocked step saved to workflow history.");await load();
+          }catch(e){say("Could not save blocked step: "+e.message);}
+          finally{failNext.disabled=false;}
+        });
+        const retryBlocked=document.createElement("button");retryBlocked.type="button";retryBlocked.className="secondary-btn";retryBlocked.textContent="Retry blocked step";
+        retryBlocked.disabled=!Number.isInteger(d.failed_step_index)||!controls[d.failed_step_index];
+        retryBlocked.addEventListener("click",async()=>{
+          const index=d.failed_step_index;if(!Number.isInteger(index)||!controls[index])return;
+          retryBlocked.disabled=true;
+          try{
+            const next={...d,failed_step_index:null,failure_note:"",retry_of:item.id,steps:controls.map((x,i)=>({text:x.text,done:i===index?false:x.check.checked}))};
+            const {error:e}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"workflow",module_name:"Workflow Builder",action:"Retry blocked workflow step",prompt:item.prompt,result:next,status:"retrying"});
+            if(e)throw e;
+            controls[index].check.checked=false;update();controls[index].check.focus();
+            runner.textContent="Retry step "+(index+1)+": "+controls[index].text+". Resolve the blocker and perform this task yourself, then save progress.";
+            say("Retry recorded. This is a checklist retry only; it does not execute external actions.");await load();
+          }catch(e){say("Could not record retry: "+e.message);retryBlocked.disabled=false;}
+        });
+        if(Number.isInteger(d.failed_step_index)&&controls[d.failed_step_index]){
+          const blocked=document.createElement("p");blocked.className="module-action-note";blocked.textContent="Blocked at step "+(d.failed_step_index+1)+": "+(d.failure_note||"No reason supplied");card.appendChild(blocked);
+        }
+        card.append(title,meta,stepList,progress,runner,startNext,completeNext,failNext,retryBlocked,saveProgress,edit,reset);saved.appendChild(card);
         workflowCards.push({card,searchText:[item.prompt,...controls.map(x=>x.text)].join(" ").toLowerCase()});
       });
       search.dispatchEvent(new Event("input"));

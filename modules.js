@@ -123,6 +123,26 @@
     const name=document.createElement("input");name.type="text";name.maxLength=100;name.placeholder="Workflow name";
     const steps=document.createElement("textarea");steps.rows=6;steps.placeholder="Add one step per line, e.g.\nResearch the topic\nDraft the content\nReview facts and rights\nApprove the final draft";
     const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Save workflow";
+    const templates=document.createElement("div");templates.className="workflow-templates";
+    const templateTitle=document.createElement("strong");templateTitle.textContent="Quick-start templates";
+    templates.appendChild(templateTitle);
+    const workflowTemplates=[
+      {name:"Website launch checklist",steps:["Confirm project goals and audience","Review page content and links","Check mobile layout and accessibility","Test forms and navigation","Review privacy and security settings","Get final approval before launch"]},
+      {name:"Daily content production",steps:["Choose a topic and audience","Research and verify key claims","Draft script and scene plan","Prepare visuals and voiceover","Review copyright and platform rules","Approve final content and schedule manually"]},
+      {name:"E-commerce product listing",steps:["Confirm product name and SKU","Verify price, stock and specifications","Prepare accurate product images","Write title and description","Check shipping and return information","Preview listing before publishing"]}
+    ];
+    workflowTemplates.forEach(t=>{
+      const button=document.createElement("button");button.type="button";button.className="secondary-btn";button.textContent="＋ "+t.name;
+      button.addEventListener("click",async()=>{
+        button.disabled=true;
+        try{
+          const {error:e}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"workflow",module_name:"Workflow Builder",action:"Create from template",prompt:t.name,result:{workflow_key:crypto.randomUUID(),steps:t.steps.map(text=>({text,done:false})),template:true,updated_at:new Date().toISOString()},status:"saved"});
+          if(e)throw e;say("Template workflow created.");await load();
+        }catch(e){say("Could not create template: "+e.message);}
+        finally{button.disabled=false;}
+      });
+      templates.appendChild(button);
+    });
     const saved=document.createElement("div");saved.className="content-calendar-list";
     const dashboard=document.createElement("section");dashboard.className="content-calendar-card";
     const search=document.createElement("input");search.type="search";search.placeholder="Search workflows by name or step...";
@@ -130,7 +150,7 @@
     const activity=document.createElement("div");activity.className="content-calendar-list";
     const activityTitle=document.createElement("strong");activityTitle.textContent="Recent workflow activity";
     dashboard.append(search,summary,activityTitle,activity);
-    editor.append(name,steps,save);host.append(note,dashboard,editor,saved);
+    editor.append(name,steps,templates,save);host.append(note,dashboard,editor,saved);
     const say=t=>{note.textContent=t;};
     let workflowCards=[];
     search.addEventListener("input",()=>{const q=search.value.trim().toLowerCase();workflowCards.forEach(x=>x.card.hidden=!!q&&!x.searchText.includes(q));});
@@ -210,7 +230,24 @@
         if(Number.isInteger(d.failed_step_index)&&controls[d.failed_step_index]){
           const blocked=document.createElement("p");blocked.className="module-action-note";blocked.textContent="Blocked at step "+(d.failed_step_index+1)+": "+(d.failure_note||"No reason supplied");card.appendChild(blocked);
         }
-        card.append(title,meta,stepList,progress,runner,startNext,completeNext,failNext,retryBlocked,saveProgress,edit,reset);saved.appendChild(card);
+        const duplicate=document.createElement("button");duplicate.type="button";duplicate.className="secondary-btn";duplicate.textContent="Duplicate workflow";
+        duplicate.addEventListener("click",async()=>{
+          duplicate.disabled=true;
+          try{
+            const copy={...d,workflow_key:crypto.randomUUID(),steps:controls.map(x=>({text:x.text,done:false})),failed_step_index:null,failure_note:"",duplicated_from:item.id,updated_at:new Date().toISOString()};
+            const {error:e}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"workflow",module_name:"Workflow Builder",action:"Duplicate workflow",prompt:(item.prompt||"Workflow")+" (copy)",result:copy,status:"saved"});
+            if(e)throw e;say("Workflow duplicated with a fresh checklist.");await load();
+          }catch(e){say("Could not duplicate workflow: "+e.message);}
+          finally{duplicate.disabled=false;}
+        });
+        const exportButton=document.createElement("button");exportButton.type="button";exportButton.className="secondary-btn";exportButton.textContent="Export JSON";
+        exportButton.addEventListener("click",()=>{
+          const payload={name:item.prompt||"Workflow",workflow_key:d.workflow_key,steps:controls.map(x=>({text:x.text,done:x.check.checked})),exported_at:new Date().toISOString()};
+          const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+          const url=URL.createObjectURL(blob);const link=document.createElement("a");link.href=url;link.download=(String(item.prompt||"workflow").replace(/[^a-z0-9-_]+/gi,"-").slice(0,60)||"workflow")+".json";link.click();URL.revokeObjectURL(url);
+          say("Workflow JSON export prepared.");
+        });
+        card.append(title,meta,stepList,progress,runner,startNext,completeNext,failNext,retryBlocked,saveProgress,edit,reset,duplicate,exportButton);saved.appendChild(card);
         workflowCards.push({card,searchText:[item.prompt,...controls.map(x=>x.text)].join(" ").toLowerCase()});
       });
       search.dispatchEvent(new Event("input"));

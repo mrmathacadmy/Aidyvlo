@@ -742,7 +742,13 @@
         const field=$("module-prompt");
         if(field) field.value="Create a clear, original video thumbnail concept as an image. Use a strong focal subject, high contrast, clean composition and minimal readable text. Avoid misleading imagery. Base it on this approved content pack:\n"+pack.slice(0,5000);
       });
-      handoff.append(heading,note,video,thumbnail);out.appendChild(handoff);
+      const voice=document.createElement("button");voice.type="button";voice.className="secondary-btn";voice.textContent="Prepare voiceover audio";
+      voice.addEventListener("click",async()=>{
+        await openModule("audio","use");
+        const field=$("module-prompt");
+        if(field) field.value="Create a natural, clear voiceover narration for this content. Use only the COMPLETE SCRIPT and VOICEOVER sections; omit production notes, timestamps if they interrupt speech, hashtags and thumbnail instructions. Preserve the meaning, pronounce names carefully, and do not add facts. Content pack:\n"+pack.slice(0,7000);
+      });
+      handoff.append(heading,note,video,thumbnail,voice);out.appendChild(handoff);
     }
     out.classList.remove("hidden");
   }

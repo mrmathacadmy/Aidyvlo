@@ -679,7 +679,8 @@
         const pipelineTitle=document.createElement("strong");pipelineTitle.textContent="Production pipeline";
         const pipeline=document.createElement("div");pipeline.className="producer-review-checklist";
         const defaults=["Topic and script approved","Visual clips prepared","Voiceover/audio prepared","Thumbnail prepared","Edit and captions reviewed","Final quality and rights approval"];
-        const stages=Array.isArray(data.production_stages)&&data.production_stages.length?data.production_stages:defaults.map(task=>({task,complete:false}));
+        const completedStudio=(studio)=>linkedAssets.some(asset=>{const result=asset.result||{};const state=String(result.generation_status||asset.status||"").toLowerCase();return result.studio===studio&&(state==="completed"||state==="success"||!!result.asset_url);});
+        const stages=(Array.isArray(data.production_stages)&&data.production_stages.length?data.production_stages:defaults.map(task=>({task,complete:false}))).map(stage=>{const task=String(stage.task||"").toLowerCase();const autoDone=(task.includes("visual")||task.includes("clip"))?completedStudio("Video Studio"):(task.includes("voice")||task.includes("audio"))?completedStudio("Audio Studio"):task.includes("thumbnail")?completedStudio("Image Studio"):false;return {...stage,complete:!!stage.complete||autoDone,auto_completed:!!stage.auto_completed||autoDone};});
         const stageControls=[];
         stages.forEach(stage=>{
           const label=document.createElement("label");label.className="producer-review-item";
@@ -688,7 +689,8 @@
           label.append(input,textNode);pipeline.appendChild(label);stageControls.push({input,task:String(stage.task||"Production stage")});
         });
         const stageProgress=document.createElement("small");
-        const updateStages=()=>{stageProgress.textContent=stageControls.filter(x=>x.input.checked).length+"/"+stageControls.length+" production stages complete.";};
+        const autoStageCount=stages.filter(stage=>stage.auto_completed).length;
+        const updateStages=()=>{stageProgress.textContent=stageControls.filter(x=>x.input.checked).length+"/"+stageControls.length+" production stages complete."+(autoStageCount?" · "+autoStageCount+" stage(s) auto-confirmed from completed studio output.":"");};
         stageControls.forEach(x=>x.input.addEventListener("change",updateStages));updateStages();
         const handoffRow=document.createElement("div");handoffRow.className="content-calendar-actions";
         const prepareStudio=(moduleId,label,instruction)=>{

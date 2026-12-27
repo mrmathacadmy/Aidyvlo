@@ -340,7 +340,14 @@
 
   async function renderCreativeProjects(host) {
     const status=document.createElement("p");status.className="module-action-note";status.setAttribute("aria-live","polite");
-    const list=document.createElement("div");list.className="content-calendar-list";host.append(status,list);
+    const toolbar=document.createElement("div");toolbar.className="content-calendar-actions";
+    const search=document.createElement("input");search.type="search";search.placeholder="Search projects by name, platform or content...";search.setAttribute("aria-label","Search saved projects");
+    const filter=document.createElement("select");filter.setAttribute("aria-label","Filter projects");
+    [["active","Active projects"],["archived","Archived projects"],["all","All projects"]].forEach(([value,label])=>{const option=document.createElement("option");option.value=value;option.textContent=label;filter.appendChild(option);});
+    toolbar.append(search,filter);
+    const list=document.createElement("div");list.className="content-calendar-list";host.append(status,toolbar,list);
+    const applyFilters=()=>{const q=search.value.trim().toLowerCase();[...list.children].forEach(card=>{const archived=card.dataset.archived==="true";const matchesFilter=filter.value==="all"||(filter.value==="archived"?archived:!archived);const matchesText=!q||(card.dataset.search||"").includes(q);card.hidden=!(matchesFilter&&matchesText);});};
+    search.addEventListener("input",applyFilters);filter.addEventListener("change",applyFilters);
     const say=(message,isError=false)=>{status.textContent=message;status.classList.toggle("error",isError);};
     const load=async()=>{
       list.replaceChildren();say("Loading saved production projects...");
@@ -360,6 +367,8 @@
       [...latest.values()].forEach(item=>{
         const data=item.result||{};
         const card=document.createElement("article");card.className="content-calendar-card";
+        card.dataset.archived=data.archived===true?"true":"false";
+        card.dataset.search=[item.prompt||"",data.platform||"",data.content_pack||""].join(" ").toLowerCase();
         const heading=document.createElement("strong");heading.textContent=item.prompt||"Content production project";
         const meta=document.createElement("small");meta.textContent=(data.platform||"Platform not set")+" · "+(data.duration||"Duration not set")+" · Saved "+new Date(item.created_at).toLocaleString();
         const planned=document.createElement("p");planned.textContent=data.planned_at?"Planned: "+new Date(data.planned_at).toLocaleString():"No planned time";
@@ -425,6 +434,20 @@
           }catch(error){message.textContent="Could not rename project: "+error.message;}
           finally{rename.disabled=false;rename.textContent="Rename project";}
         });
+        const archive=document.createElement("button");archive.type="button";archive.className="secondary-btn";archive.textContent=data.archived===true?"Restore project":"Archive project";
+        archive.addEventListener("click",async()=>{
+          const willArchive=data.archived!==true;
+          if(!window.confirm(willArchive?"Archive this project? It will be hidden from the Active projects filter but kept in history.":"Restore this project to the Active projects list?"))return;
+          archive.disabled=true;archive.textContent=willArchive?"Archiving...":"Restoring...";
+          try{
+            const next={...data,project_key:String(data.project_key||item.id),archived:willArchive,archive_updated_at:new Date().toISOString(),archive_previous_version:item.id};
+            const {error:archiveError}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"creative-projects",module_name:"Creative Production Projects",action:willArchive?"Archive project":"Restore project",prompt:item.prompt||"Content production project",result:next,status:willArchive?"archived":"restored"});
+            if(archiveError)throw archiveError;
+            say(willArchive?"Project archived; its versions remain available.":"Project restored.");
+            await load();
+          }catch(error){message.textContent="Could not update archive status: "+error.message;}
+          finally{archive.disabled=false;archive.textContent=willArchive?"Archive project":"Restore project";}
+        });
         const duplicate=document.createElement("button");duplicate.type="button";duplicate.className="secondary-btn";duplicate.textContent="Duplicate as new project";
         duplicate.addEventListener("click",async()=>{
           if(!window.confirm("Create a separate copy of this saved project? The original will remain unchanged."))return;
@@ -462,7 +485,7 @@
           review_checklist:controls.map(x=>({task:x.task,complete:x.input.checked})),
           exported_at:new Date().toISOString(),publication_status:"draft_only_not_published"
         },null,2)));
-        exportRow.append(exportText,exportJson);
+        exportRow.append(archive,exportText,exportJson);
         const versionDetails=document.createElement("details");const versionSummary=document.createElement("summary");
         const projectKey=String(data.project_key||item.id);
         const versions=projects.filter(v=>String((v.result||{}).project_key||v.id)===projectKey);

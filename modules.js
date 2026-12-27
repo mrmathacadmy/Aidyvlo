@@ -180,6 +180,20 @@
       quick.className="module-action-note";
       quick.textContent=active.id==="documents"?"AI will produce an executive summary, key facts, important dates, action items and unanswered questions.":"AI will inspect columns, data quality, summary statistics, trends, comparisons and useful chart suggestions. Check important calculations before relying on them.";
       extra.appendChild(quick);
+    } else if(active.id==="social" && selected.id==="use") {
+      const platformLabel=document.createElement("label");platformLabel.className="field";platformLabel.textContent="Target platform";
+      const platform=document.createElement("select");platform.id="social-target-platform";
+      ["YouTube","Instagram","Facebook","TikTok","LinkedIn","X"].forEach(value=>{const option=document.createElement("option");option.value=value;option.textContent=value;platform.appendChild(option);});
+      platformLabel.appendChild(platform);
+      const scheduleLabel=document.createElement("label");scheduleLabel.className="field";scheduleLabel.textContent="Planned publish date and time";
+      const schedule=document.createElement("input");schedule.type="datetime-local";schedule.id="social-scheduled-at";
+      const minDate=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+      schedule.min=minDate;schedule.value=minDate;
+      scheduleLabel.appendChild(schedule);
+      const note=document.createElement("p");note.className="module-action-note";note.textContent="This creates and saves a content draft with a planned time. It does not connect or publish to a social account. Never enter account passwords, OTPs or access tokens here.";
+      extra.append(platformLabel,scheduleLabel,note);
+      prompt.placeholder="Describe the post/video topic, audience, language, tone and any call to action...";
+      run.textContent="Generate & Save Draft";
     } else if(active.id==="tester" && selected.id==="use") {
       const urlLabel=document.createElement("label");urlLabel.className="field";urlLabel.textContent="Website / App URL";
       const urlInput=document.createElement("input");urlInput.type="url";urlInput.id="tester-target-url";urlInput.placeholder="https://your-site.example";urlInput.required=true;urlLabel.appendChild(urlInput);extra.appendChild(urlLabel);
@@ -628,6 +642,13 @@
       if(active.id==="code") {
         taskPrompt="Act as Aidyvlo Code Studio. Build the requested small web app as a complete, self-contained HTML document with inline CSS and JavaScript. Return ONLY one html code fence containing the entire document. Make it mobile responsive, accessible, functional and visually polished. Use no external scripts, remote assets, analytics, tracking, credential collection or network calls. Include basic input validation and helpful empty/error states. Ensure buttons and forms work locally in the preview. User request: "+prompt;
       }
+      if(active.id==="social" && activeOperation==="use") {
+        const platform=$("social-target-platform")?.value||"YouTube";
+        const scheduledAt=$("social-scheduled-at")?.value||"";
+        if(!scheduledAt || !Number.isFinite(Date.parse(scheduledAt)))throw new Error("Choose a valid planned date and time.");
+        if(Date.parse(scheduledAt)<Date.now()-60000)throw new Error("Choose a future planned time.");
+        taskPrompt="Create a platform-ready social content draft for "+platform+". Planned publish time (user local time): "+scheduledAt+". User brief: "+prompt+". Return concise sections: POST TITLE, CAPTION/DESCRIPTION, VIDEO SCRIPT or POST BODY, HOOK, CTA, HASHTAGS (only relevant), THUMBNAIL/CREATIVE IDEA, PRE-PUBLISH CHECKLIST. Adapt length and style to the selected platform. Do not claim this is published or connected to an account. Avoid misleading claims and copyrighted lyrics.";
+      }
       if(active.id==="tester") {
         const target=$("tester-target-url")?.value.trim()||"";
         let parsed;
@@ -643,7 +664,7 @@
       if(error) {let msg=error.message;try{const detail=await error.context?.json();msg=detail?.error||detail?.message||msg;}catch(_){} throw new Error(msg);}
       if(!data||data.success===false) throw new Error(data?.error||"No response from AI service.");
       renderOutput(data);
-      await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{text:String(data?.result??data?.reply??data?.text??data?.output??"Request completed").slice(0,10000),uploaded_file:uploadedAnalysisFile?.name||null,file_chars:uploadedAnalysisFile?.originalChars||0},"completed");
+      await recordModuleHistory(active.id,active.name,(MODULE_OPERATIONS.find(op=>op.id===activeOperation)||MODULE_OPERATIONS[0]).label,prompt,{text:String(data?.result??data?.reply??data?.text??data?.output??"Request completed").slice(0,10000),uploaded_file:uploadedAnalysisFile?.name||null,file_chars:uploadedAnalysisFile?.originalChars||0,...(active.id==="social"&&activeOperation==="use"?{platform:$("social-target-platform")?.value||"YouTube",scheduled_at:$("social-scheduled-at")?.value||null,publication_status:"draft_only_not_published"}:{})},active.id==="social"&&activeOperation==="use"?"created":"completed");
     } catch(e) {
       const message=e?.message||String(e);
       out.replaceChildren();

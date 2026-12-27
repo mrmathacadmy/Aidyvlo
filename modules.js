@@ -1117,17 +1117,29 @@
   }
 
   async function renderPersistentHistory(moduleId,host) {
-    const list=document.createElement("div"); list.className="module-history-list";
-    host.appendChild(list);
-    if(!client||!user){list.textContent="Please log in to view saved history.";return;}
-    list.textContent="Loading saved history...";
+    const status=document.createElement("p");status.className="module-action-note";status.setAttribute("aria-live","polite");
+    const toolbar=document.createElement("div");toolbar.className="content-calendar-actions";
+    const exportAll=document.createElement("button");exportAll.type="button";exportAll.className="secondary-btn";exportAll.textContent="Download all history (.json)";exportAll.disabled=true;
+    const list=document.createElement("div");list.className="module-history-list";
+    host.append(status,toolbar,list);toolbar.appendChild(exportAll);
+    if(!client||!user){status.textContent="Please log in to view saved history.";list.replaceChildren();return;}
+    status.textContent="Loading saved history...";
     const {data,error}=await client.from("aidyvlo_module_history")
       .select("id,action,prompt,result,status,created_at")
       .eq("user_id",user.id).eq("module_id",moduleId)
       .order("created_at",{ascending:false}).limit(100);
     list.replaceChildren();
-    if(error){list.textContent="History could not load: "+error.message+" (check the Supabase SQL migration).";return;}
-    if(!data?.length){list.textContent="No saved history for this module yet.";return;}
+    if(error){status.textContent="History could not load: "+error.message+" (check the Supabase SQL migration).";return;}
+    if(!data?.length){status.textContent="No saved history for this module yet.";list.textContent="No saved history for this module yet.";return;}
+    status.textContent=data.length+" saved record(s). Downloads are created on this device.";
+    exportAll.disabled=false;
+    const download=(filename,mime,content)=>{
+      const blob=new Blob([content],{type:mime});const url=URL.createObjectURL(blob);
+      const link=document.createElement("a");link.href=url;link.download=filename;document.body.appendChild(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+    const safeModule=String(moduleId||"module").replace(/[^a-z0-9-_]+/gi,"-").slice(0,48)||"module";
+    exportAll.addEventListener("click",()=>download("aidyvlo-"+safeModule+"-history.json","application/json;charset=utf-8",JSON.stringify({module_id:moduleId,exported_at:new Date().toISOString(),records:data},null,2)));
     data.forEach(item=>{
       const card=document.createElement("article");card.className="module-history-item";
       const title=document.createElement("strong");
@@ -1135,9 +1147,25 @@
       const detail=document.createElement("p");detail.textContent=item.prompt||"No prompt saved.";
       card.append(title,detail);
       if(item.result?.platform){const schedule=document.createElement("p");schedule.textContent="Platform: "+item.result.platform+" · Planned: "+(item.result.scheduled_at?new Date(item.result.scheduled_at).toLocaleString():"Not set")+" · Status: Draft only (not published)";card.appendChild(schedule);}
-      const resultText=item.result?.text||item.result?.summary||"";
+      const resultText=item.result?.text||item.result?.summary||item.result?.output||"";
       if(resultText){const result=document.createElement("p");result.textContent="Result: "+String(resultText).slice(0,1200);card.appendChild(result);}
-      list.appendChild(card);
+      const actions=document.createElement("div");actions.className="content-calendar-actions";
+      const exportOne=document.createElement("button");exportOne.type="button";exportOne.className="secondary-btn";exportOne.textContent="Download this result";
+      exportOne.addEventListener("click",()=>download("aidyvlo-"+safeModule+"-"+String(item.id).slice(0,8)+".json","application/json;charset=utf-8",JSON.stringify(item,null,2)));
+      const reuse=document.createElement("button");reuse.type="button";reuse.className="secondary-btn";reuse.textContent="Reuse instructions";
+      reuse.addEventListener("click",async()=>{
+        reuse.disabled=true;reuse.textContent="Opening...";
+        try{
+          await openModule(moduleId,"use");
+          const promptField=$("module-prompt");
+          if(promptField){promptField.value=String(item.prompt||"");promptField.focus();}
+          const output=$("module-output");
+          if(output){output.classList.add("hidden");output.replaceChildren();}
+          status.textContent="Previous instructions loaded. Re-upload any source file if the original task used one.";
+        }catch(openError){status.textContent="Could not reopen this task: "+(openError?.message||String(openError));}
+        finally{reuse.disabled=false;reuse.textContent="Reuse instructions";}
+      });
+      actions.append(exportOne,reuse);card.appendChild(actions);list.appendChild(card);
     });
   }
 

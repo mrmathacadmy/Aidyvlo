@@ -117,6 +117,68 @@
     });
   }
 
+  async function renderWorkflowBuilder(host) {
+    const note=document.createElement("p");note.className="module-action-note";note.setAttribute("aria-live","polite");
+    const editor=document.createElement("section");editor.className="content-calendar-card";
+    const name=document.createElement("input");name.type="text";name.maxLength=100;name.placeholder="Workflow name";
+    const steps=document.createElement("textarea");steps.rows=6;steps.placeholder="Add one step per line, e.g.\nResearch the topic\nDraft the content\nReview facts and rights\nApprove the final draft";
+    const save=document.createElement("button");save.type="button";save.className="primary";save.textContent="Save workflow";
+    const saved=document.createElement("div");saved.className="content-calendar-list";
+    editor.append(name,steps,save);host.append(note,editor,saved);
+    const say=t=>{note.textContent=t;};
+    const load=async()=>{
+      saved.replaceChildren();say("Loading saved workflows...");
+      const {data,error}=await client.from("aidyvlo_module_history").select("id,prompt,result,status,created_at").eq("user_id",user.id).eq("module_id","workflow").order("created_at",{ascending:false}).limit(100);
+      if(error)throw error;
+      const latest=new Map();
+      (data||[]).filter(x=>x.result&&x.result.workflow_key).forEach(x=>{if(!latest.has(String(x.result.workflow_key)))latest.set(String(x.result.workflow_key),x);});
+      say(latest.size+" saved workflow(s). Running a workflow here means tracking its steps; connected services are not executed automatically.");
+      if(!latest.size){saved.textContent="No saved workflows yet.";return;}
+      [...latest.values()].forEach(item=>{
+        const d=item.result||{};const card=document.createElement("article");card.className="content-calendar-card";
+        const title=document.createElement("strong");title.textContent=item.prompt||"Untitled workflow";
+        const meta=document.createElement("small");meta.textContent=(d.steps||[]).length+" steps · Updated "+new Date(item.created_at).toLocaleString();
+        const stepList=document.createElement("div");stepList.className="producer-review-checklist";
+        const controls=(Array.isArray(d.steps)?d.steps:[]).map((step,index)=>{
+          const label=document.createElement("label");label.className="producer-review-item";
+          const check=document.createElement("input");check.type="checkbox";check.checked=!!step.done;
+          const txt=document.createElement("span");txt.textContent=(index+1)+". "+String(step.text||"Step");
+          label.append(check,txt);stepList.appendChild(label);return {check,text:String(step.text||"Step")};
+        });
+        const progress=document.createElement("small");
+        const update=()=>{progress.textContent=controls.filter(x=>x.check.checked).length+"/"+controls.length+" steps complete";};controls.forEach(x=>x.check.addEventListener("change",update));update();
+        const saveProgress=document.createElement("button");saveProgress.type="button";saveProgress.className="secondary-btn";saveProgress.textContent="Save run progress";
+        saveProgress.addEventListener("click",async()=>{
+          saveProgress.disabled=true;
+          try{
+            const next={...d,steps:controls.map(x=>({text:x.text,done:x.check.checked})),updated_from:item.id};
+            const {error:e}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"workflow",module_name:"Workflow Builder",action:"Update workflow progress",prompt:item.prompt,result:next,status:"in_progress"});
+            if(e)throw e;say("Workflow progress saved.");
+          }catch(e){say("Could not save progress: "+e.message);}
+          finally{saveProgress.disabled=false;}
+        });
+        const edit=document.createElement("button");edit.type="button";edit.className="secondary-btn";edit.textContent="Edit workflow";
+        edit.addEventListener("click",()=>{name.value=item.prompt||"";steps.value=controls.map(x=>x.text).join("\n");editor.dataset.editKey=String(d.workflow_key);say("Edit the workflow above, then Save workflow.");});
+        const reset=document.createElement("button");reset.type="button";reset.className="secondary-btn";reset.textContent="Start / reset checklist";
+        reset.addEventListener("click",()=>{controls.forEach(x=>x.check.checked=false);update();say("Checklist reset. Complete steps as you perform them, then save progress.");});
+        card.append(title,meta,stepList,progress,saveProgress,edit,reset);saved.appendChild(card);
+      });
+    };
+    save.addEventListener("click",async()=>{
+      const title=name.value.trim();const lines=steps.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).slice(0,30);
+      if(!title||!lines.length){say("Enter a workflow name and at least one step.");return;}
+      save.disabled=true;save.textContent="Saving...";
+      try{
+        const key=editor.dataset.editKey||crypto.randomUUID();
+        const {error}=await client.from("aidyvlo_module_history").insert({user_id:user.id,module_id:"workflow",module_name:"Workflow Builder",action:editor.dataset.editKey?"Edit workflow":"Create workflow",prompt:title,result:{workflow_key:key,steps:lines.map(text=>({text,done:false})),updated_at:new Date().toISOString()},status:"saved"});
+        if(error)throw error;
+        delete editor.dataset.editKey;name.value="";steps.value="";say("Workflow saved.");await load();
+      }catch(e){say("Could not save workflow: "+e.message);}
+      finally{save.disabled=false;save.textContent="Save workflow";}
+    });
+    await load();
+  }
+
   async function openModule(id, operation="use") {
     active=MODULES.find(m=>m.id===id); if(!active) return;
     const selected=MODULE_OPERATIONS.find(op=>op.id===operation)||MODULE_OPERATIONS[0];
@@ -214,6 +276,10 @@
       extra.append(platformLabel,scheduleLabel,lengthLabel,note);
       prompt.placeholder="Choose a niche/topic, audience, language, tone and any constraints. Write 'AI choose topic' to let the model suggest one.";
       run.textContent="Generate Daily Content Pack";
+    } else if(active.id==="workflow" && selected.id==="use") {
+      prompt.classList.add("hidden");
+      run.classList.add("hidden");
+      await renderWorkflowBuilder(extra);
     } else if(active.id==="calendar" && selected.id==="use") {
       prompt.classList.add("hidden");
       run.classList.add("hidden");

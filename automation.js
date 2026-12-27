@@ -16,7 +16,7 @@
   };
 
   function addPanel() {
-    const host = document.querySelector("#modules .schedule-card");
+    const host = document.querySelector("#modules .modules-heading");
     if (!host || document.getElementById("automation-monitor")) return;
 
     const panel = el("section", "automation-monitor");

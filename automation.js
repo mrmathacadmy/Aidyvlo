@@ -168,9 +168,9 @@
 
 
   const orchestratorStages = [
-    {module:"producer",name:"Script & Storyboard",instruction:"Create a complete original short-form educational video script with a truthful hook, clear narration, scene-by-scene visual directions and on-screen captions. Do not claim to render a video."},
-    {module:"thumbnail",name:"Title & Thumbnail Brief",instruction:"Using the supplied topic and previous stage, create 5 accurate title options, a thumbnail composition brief, short description and relevant hashtags. Avoid misleading clickbait."},
-    {module:"accessibility",name:"Final Quality & Accessibility Review",instruction:"Review all previous outputs for factual claims that need verification, clarity, age-appropriateness, copyright concerns, accessibility and missing information. Return a prioritized correction checklist and a final ready-for-human-review summary. Do not approve publishing."}
+    {module:"producer",name:"Script & Storyboard",instruction:"OUTPUT ONLY the requested content. No greeting, introduction, explanation, conclusion, advice, disclaimers, repeated topic, or filler. Write in short, clear lines, one item per line. Use exactly this format: TITLE: ...\nHOOK: ...\nVOICEOVER: ...\nSCENE 1: Visual: ... | Narration: ... | On-screen text: ...\nSCENE 2: Visual: ... | Narration: ... | On-screen text: ...\nSCENE 3: Visual: ... | Narration: ... | On-screen text: ...\nENDING: ... . Keep each line concise, factual, original, and suitable for the audience. Do not add extra sections. Do not claim to render a video."},
+    {module:"thumbnail",name:"Title & Thumbnail Brief",instruction:"OUTPUT ONLY these lines, with no intro, outro, explanation, filler, or repeated script: TITLE 1: ...\nTITLE 2: ...\nTITLE 3: ...\nTITLE 4: ...\nTITLE 5: ...\nTHUMBNAIL TEXT: ...\nTHUMBNAIL VISUAL: ...\nDESCRIPTION: ...\nHASHTAGS: ... . One item per line. Keep every line short and relevant. Titles must be accurate, not misleading."},
+    {module:"accessibility",name:"Final Quality & Accessibility Review",instruction:"OUTPUT ONLY short checklist lines. No greeting, intro, outro, essay, generic advice, or repeated content. Use exactly: FACT CHECK: ...\nCLARITY: ...\nAGE SUITABILITY: ...\nCOPYRIGHT: ...\nACCESSIBILITY: ...\nCORRECTIONS: ...\nFINAL STATUS: Human review required. Mention only real issues found; write NONE if no issue is found. Do not approve publishing."}
   ];
   let orchestratorState = {goal:"",audience:"",language:"Hindi",outputs:[],failedIndex:-1,busy:false};
 
@@ -197,7 +197,7 @@
         const stage=orchestratorStages[i];
         setOrchestratorStatus("Step "+(i+1)+"/3: "+stage.name+"...");
         const previous=orchestratorState.outputs.map((x,index)=>x?"STAGE "+(index+1)+" — "+orchestratorStages[index].name+"\n"+x:"").filter(Boolean).join("\n\n");
-        const prompt=stage.instruction+"\nProject goal: "+orchestratorState.goal+"\nAudience: "+(orchestratorState.audience||"General beginner audience")+"\nLanguage: "+orchestratorState.language+"\nPrevious workflow drafts (verify claims):\n"+previous+"\nReturn useful structured content. Do not claim external browsing, media rendering, account access, publishing or execution.";
+        const prompt="STRICT OUTPUT RULES: Follow the exact output format in the task. One short item per line. No greetings, prefaces, explanations, conclusions, generic tips, filler, markdown tables, or repeated information. Do not write anything outside the requested labels. Use plain text labels and line breaks. If information is unavailable, write NOT PROVIDED; never invent it.\n"+stage.instruction+"\nPROJECT GOAL: "+orchestratorState.goal+"\nAUDIENCE: "+(orchestratorState.audience||"General beginner audience")+"\nLANGUAGE: "+orchestratorState.language+"\nPREVIOUS DRAFTS (use only relevant facts; do not repeat them):\n"+previous+"\nDo not claim external browsing, media rendering, account access, publishing or execution.";
         const requestId=crypto.randomUUID();
         const {data,error}=await client.functions.invoke("aidyvlo-ai",{body:{action:"chat",prompt,request_id:requestId}});
         if(error)throw new Error(error.message||"AI request failed");

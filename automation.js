@@ -57,7 +57,24 @@
     healthMessage.id = "aidyvlo-health-message";
     healthMessage.setAttribute("role", "status");
     health.appendChild(healthMessage);
-    panel.appendChild(health);
+    const registry = el("section", "content-calendar-card");
+    registry.id = "aidyvlo-module-registry";
+    registry.appendChild(el("h3", "", "AI Module Status Dashboard"));
+    registry.appendChild(el("p", "muted", "Shows modules registered in the website interface. UI presence does not prove that the AI provider, billing, external integrations or media generation are working."));
+    const registrySummary = el("p", "automation-status", "Module registry not scanned yet.");
+    registrySummary.id = "aidyvlo-module-registry-summary";
+    registry.appendChild(registrySummary);
+    const registryList = el("div", "automation-list");
+    registryList.id = "aidyvlo-module-registry-list";
+    registry.appendChild(registryList);
+    const registryActions = el("div", "automation-actions");
+    const registryRefresh = el("button", "secondary-btn", "Scan Module Registry");
+    registryRefresh.type = "button";
+    registryRefresh.id = "aidyvlo-module-registry-refresh";
+    registryRefresh.addEventListener("click", renderModuleRegistry);
+    registryActions.appendChild(registryRefresh);
+    registry.appendChild(registryActions);
+    panel.appendChild(registry);
 
     const runner = el("section", "content-calendar-card");
     runner.id = "ai-task-orchestrator";
@@ -372,6 +389,44 @@
     });
   }
 
+  function renderModuleRegistry() {
+    const list = document.getElementById("aidyvlo-module-registry-list");
+    const summary = document.getElementById("aidyvlo-module-registry-summary");
+    if (!list) return;
+    list.replaceChildren();
+    const grid = document.getElementById("module-grid");
+    const entries = grid ? Array.from(grid.querySelectorAll(".module-nav-item[data-module-id]")) : [];
+    if (!entries.length) {
+      if (summary) summary.textContent = "No registered module entries found. Open the Modules section and scan again.";
+      list.textContent = "Module registry is unavailable.";
+      return;
+    }
+    const groups = new Map();
+    entries.forEach(entry => {
+      const groupNode = entry.previousElementSibling;
+      const group = groupNode && groupNode.classList.contains("module-group-title") ? groupNode.textContent : "Other";
+      if (!groups.has(group)) groups.set(group, []);
+      const name = entry.querySelector(".module-nav-name")?.textContent?.trim() || entry.dataset.moduleId;
+      groups.get(group).push({ id: entry.dataset.moduleId, name });
+    });
+    groups.forEach((items, group) => {
+      const section = el("section", "automation-row");
+      section.appendChild(el("strong", "", group + " · " + items.length));
+      items.forEach(item => {
+        const row = el("div", "automation-row");
+        row.style.display = "flex";
+        row.style.justifyContent = "space-between";
+        row.style.gap = "12px";
+        row.append(el("span", "", item.name), el("span", "muted", "UI registered"));
+        section.appendChild(row);
+      });
+      list.appendChild(section);
+    });
+    if (summary) summary.textContent = entries.length + " module interfaces registered across " + groups.size + " groups. AI/API, payment and external integration status has not been tested by this scan.";
+    const moduleStatus = document.getElementById("aidyvlo-health-modules");
+    if (moduleStatus) moduleStatus.textContent = entries.length + " registered";
+  }
+
   function setHealthStatus(key, value) {
     const node = document.getElementById("aidyvlo-health-" + key);
     if (node) node.textContent = value;
@@ -479,10 +534,10 @@
       return;
     }
     user = data?.session?.user || null;
-    if (user) { loadStatus(); runHealthDiagnostics(); }
+    if (user) { loadStatus(); runHealthDiagnostics(); renderModuleRegistry(); }
     client.auth.onAuthStateChange((_event, session) => {
       user = session?.user || null;
-      if (user) { loadStatus(); runHealthDiagnostics(); }
+      if (user) { loadStatus(); runHealthDiagnostics(); renderModuleRegistry(); }
       else {
         const s = document.getElementById("automation-status");
         if (s) s.textContent = "Please log in to view your automation data.";

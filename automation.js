@@ -402,12 +402,18 @@
       return;
     }
     const groups = new Map();
+    let structurallyReady = 0;
     entries.forEach(entry => {
       const groupNode = entry.previousElementSibling;
       const group = groupNode && groupNode.classList.contains("module-group-title") ? groupNode.textContent : "Other";
       if (!groups.has(group)) groups.set(group, []);
       const name = entry.querySelector(".module-nav-name")?.textContent?.trim() || entry.dataset.moduleId;
-      groups.get(group).push({ id: entry.dataset.moduleId, name });
+      const hasOpenButton = !!entry.querySelector("button.module-nav-name");
+      const hasExpandButton = !!entry.querySelector("button.module-expand");
+      const actionCount = entry.querySelectorAll("button.module-subfeature").length;
+      const ready = hasOpenButton && hasExpandButton && actionCount === 7;
+      if (ready) structurallyReady++;
+      groups.get(group).push({ id: entry.dataset.moduleId, name, ready, actionCount });
     });
     groups.forEach((items, group) => {
       const section = el("section", "automation-row");
@@ -416,15 +422,17 @@
         const row = el("div", "automation-row");
         row.style.display = "flex";
         row.style.justifyContent = "space-between";
+        row.style.alignItems = "center";
         row.style.gap = "12px";
-        row.append(el("span", "", item.name), el("span", "muted", "UI registered"));
+        row.append(el("span", "", item.name), el("span", "muted", item.ready ? "Menu + 7 actions present" : "UI controls incomplete"));
         section.appendChild(row);
       });
       list.appendChild(section);
     });
-    if (summary) summary.textContent = entries.length + " module interfaces registered across " + groups.size + " groups. AI/API, payment and external integration status has not been tested by this scan.";
+    const workspaceReady = ["module-workspace","module-prompt","module-run","module-output"].every(id => !!document.getElementById(id));
+    if (summary) summary.textContent = structurallyReady + "/" + entries.length + " module menus contain the expected open, expand and 7 action controls. Shared workspace controls: " + (workspaceReady ? "present" : "incomplete") + ". This checks rendered UI structure only—not click behavior, AI/API, billing, database permissions, media generation or integrations.";
     const moduleStatus = document.getElementById("aidyvlo-health-modules");
-    if (moduleStatus) moduleStatus.textContent = entries.length + " registered";
+    if (moduleStatus) moduleStatus.textContent = structurallyReady + "/" + entries.length + " menus ready";
   }
 
   function setHealthStatus(key, value) {

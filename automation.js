@@ -396,45 +396,65 @@
     list.replaceChildren();
     const grid = document.getElementById("module-grid");
     const entries = grid ? Array.from(grid.querySelectorAll(".module-nav-item[data-module-id]")) : [];
-    if (!entries.length) {
-      if (summary) summary.textContent = "No registered module entries found. Open the Modules section and scan again.";
-      list.textContent = "Module registry is unavailable.";
+    const manifest = Array.isArray(window.AIDYVLO_MODULE_MANIFEST) ? window.AIDYVLO_MODULE_MANIFEST : [];
+    if (!entries.length || !manifest.length) {
+      if (summary) summary.textContent = "Module registry/manifest unavailable. Reload the Modules page and scan again.";
+      list.textContent = "Module configuration could not be inspected.";
       return;
     }
+    const byId = new Map(manifest.map(item => [item.id, item]));
+    let menuReady = 0, mapped = 0, profiles = 0, missing = 0;
     const groups = new Map();
-    let structurallyReady = 0;
     entries.forEach(entry => {
+      const id = entry.dataset.moduleId;
+      const meta = byId.get(id);
       const groupNode = entry.previousElementSibling;
       const group = groupNode && groupNode.classList.contains("module-group-title") ? groupNode.textContent : "Other";
       if (!groups.has(group)) groups.set(group, []);
-      const name = entry.querySelector(".module-nav-name")?.textContent?.trim() || entry.dataset.moduleId;
-      const hasOpenButton = !!entry.querySelector("button.module-nav-name");
-      const hasExpandButton = !!entry.querySelector("button.module-expand");
+      const name = entry.querySelector(".module-nav-name")?.textContent?.trim() || id;
+      const hasOpen = !!entry.querySelector("button.module-nav-name");
+      const hasExpand = !!entry.querySelector("button.module-expand");
       const actionCount = entry.querySelectorAll("button.module-subfeature").length;
-      const ready = hasOpenButton && hasExpandButton && actionCount === 7;
-      if (ready) structurallyReady++;
-      groups.get(group).push({ id: entry.dataset.moduleId, name, ready, actionCount });
+      const menuOK = hasOpen && hasExpand && actionCount === 7;
+      const mappedOK = !!meta && ["chat","image","video","audio"].includes(meta.action);
+      if (menuOK) menuReady++;
+      if (mappedOK) mapped++;
+      if (meta?.hasInputProfile) profiles++;
+      if (!meta) missing++;
+      groups.get(group).push({
+        name,
+        action: meta?.action || "No manifest entry",
+        profile: meta ? (meta.hasInputProfile ? "Task form" : "Prompt only") : "Unknown",
+        status: menuOK && mappedOK ? "UI + action mapped" : "Needs review"
+      });
     });
     groups.forEach((items, group) => {
       const section = el("section", "automation-row");
       section.appendChild(el("strong", "", group + " · " + items.length));
       items.forEach(item => {
         const row = el("div", "automation-row");
-        row.style.display = "flex";
-        row.style.justifyContent = "space-between";
-        row.style.alignItems = "center";
-        row.style.gap = "12px";
-        row.append(el("span", "", item.name), el("span", "muted", item.ready ? "Menu + 7 actions present" : "UI controls incomplete"));
+        row.style.display = "grid";
+        row.style.gridTemplateColumns = "minmax(0,1fr) auto";
+        row.style.gap = "4px 12px";
+        row.append(el("span", "", item.name), el("span", "muted", item.status));
+        const detail = el("small", "muted", "Action: " + item.action + " · Input: " + item.profile);
+        detail.style.gridColumn = "1 / -1";
+        row.appendChild(detail);
         section.appendChild(row);
       });
       list.appendChild(section);
     });
-    const workspaceReady = ["module-workspace","module-prompt","module-run","module-output"].every(id => !!document.getElementById(id));
-    if (summary) summary.textContent = structurallyReady + "/" + entries.length + " module menus contain the expected open, expand and 7 action controls. Shared workspace controls: " + (workspaceReady ? "present" : "incomplete") + ". This checks rendered UI structure only—not click behavior, AI/API, billing, database permissions, media generation or integrations.";
+    const workspaceReady = ["module-workspace","module-title","module-description","module-prompt","module-extra","module-run","module-output"].every(id => !!document.getElementById(id));
+    const unlisted = manifest.filter(item => !entries.some(entry => entry.dataset.moduleId === item.id)).length;
+    if (summary) summary.textContent =
+      entries.length + " UI modules · " + menuReady + " menus with all 7 controls · " +
+      mapped + " action mappings recognized · " + profiles + " task input forms · " +
+      (workspaceReady ? "shared workspace present" : "shared workspace incomplete") +
+      ". Missing manifest entries: " + missing + "; manifest modules not rendered: " + unlisted +
+      ". This is a local configuration audit only—not an AI, billing, database or media-generation test.";
     const moduleStatus = document.getElementById("aidyvlo-health-modules");
-    if (moduleStatus) moduleStatus.textContent = structurallyReady + "/" + entries.length + " menus ready";
+    if (moduleStatus) moduleStatus.textContent = mapped + "/" + entries.length + " mapped";
   }
-
   function setHealthStatus(key, value) {
     const node = document.getElementById("aidyvlo-health-" + key);
     if (node) node.textContent = value;

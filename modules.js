@@ -63,6 +63,14 @@
     language:[["from","From language","text"],["to","To language","text"],["content","Text to translate","textarea"],["tone","Tone","select",["Natural","Formal","Friendly","Simple"]]],
     growth:[["channel","Platform / channel","text"],["goal","Growth goal","select",["Reach","Engagement","Retention","Conversions"]],["metrics","Metrics / analytics","textarea"]]
   };
+  // Read-only manifest for the Automation dashboard; it reports configuration, not provider health.
+  window.AIDYVLO_MODULE_MANIFEST = MODULES.map(module => ({
+    id: module.id,
+    name: module.name,
+    action: module.action,
+    hasInputProfile: Object.prototype.hasOwnProperty.call(MODULE_INPUT_PROFILES, module.id),
+    hasPrefix: typeof module.prefix === "string" && module.prefix.length > 0
+  }));
   function renderModuleInputProfile(module,host) {
     const fields=MODULE_INPUT_PROFILES[module.id];if(!fields)return;
     const panel=document.createElement("section");panel.className="module-input-profile";

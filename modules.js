@@ -1512,7 +1512,16 @@
       if(active.action==="video"){el=document.createElement("video");el.controls=true;}
       else if(active.action==="audio"){el=document.createElement("audio");el.controls=true;}
       else {el=document.createElement("img");el.alt="Generated image";}
-      el.src=url; el.style.maxWidth="100%"; out.appendChild(el);
+      el.src=url; el.style.maxWidth="100%";el.style.display="block";el.style.margin="10px 0";
+      el.addEventListener("error",()=>{
+        const failed=document.createElement("p");failed.className="module-action-note error";
+        failed.textContent="The media URL could not be loaded in this browser. The provider may not have returned a public or valid media file. Check the saved request in History.";
+        el.replaceWith(failed);
+      },{once:true});
+      out.appendChild(el);
+      const mediaLink=document.createElement("a");mediaLink.href=url;mediaLink.target="_blank";mediaLink.rel="noopener noreferrer";
+      mediaLink.textContent="Open media file in a new tab";mediaLink.className="module-action-note";
+      mediaLink.style.display="inline-block";mediaLink.style.margin="6px 0";out.appendChild(mediaLink);
     } else {
       const pre=document.createElement("pre"); pre.textContent=escapeText(outputText); out.appendChild(pre);
     }

@@ -90,6 +90,48 @@
       "- If no syllabus is supplied, do not claim a specific board/curriculum is configured; ask for board, class and chapter before claiming syllabus compliance."
     ].join("\n")
   };
+  // Professional task blueprints improve output quality; provider capabilities still determine real execution.
+  const PROFESSIONAL_TASK_STANDARDS = {
+    chat:"Answer directly, structure complex work, state assumptions, give practical next steps and ask only essential clarifying questions.",
+    image:"Create a production-ready visual brief with subject, composition, focal hierarchy, lighting, materials, color direction and aspect ratio. Avoid garbled text; keep requested text short and exact.",
+    video:"Specify coherent shots, subject continuity, scene progression, camera movement, lighting, pacing and ending. Never claim a rendered video exists unless a playable asset is returned.",
+    audio:"Respect supplied script, language, pronunciation, delivery, pacing and tone. Never invent spoken content.",
+    code:"Return complete runnable code, architecture and setup, validation, error handling, accessibility and security notes; identify untested assumptions and never claim execution without evidence.",
+    research:"Separate facts, sourced claims, interpretation and unknowns. Never fabricate citations or pretend to browse; give a verification plan.",
+    documents:"Provide summary, structured extraction, key entities, actions and ambiguities; cite only locations present in supplied material.",
+    data:"Show formulas and methods, validate data quality, distinguish correlation from causation, state limitations and recommend visualizations.",
+    learning:"Teach at the requested level with explanation, worked examples, checks and practice answers; stay within the supplied syllabus.",
+    business:"Give objective, assumptions, workstreams, timeline, measurable KPIs, risks and realistic alternatives.",
+    local:"Create an ethical local growth plan with audience, positioning, channels, KPIs and calendar; do not claim live local research.",
+    commerce:"Use verified product facts only; produce benefits, specifications, SEO copy, FAQs and caveats without invented claims.",
+    accessibility:"Review semantic structure, keyboard use, contrast, readable language, captions, alt text and assistive technology; distinguish evidence from advice.",
+    meeting:"Summarize decisions, actions with owners/deadlines only when stated, open questions and follow-up draft; never invent meeting outcomes.",
+    workflow:"Define trigger, inputs, steps, branches, permissions, retries, idempotency, logs, failure handling and human approvals.",
+    tester:"Create risk-based test cases with steps, expected results, severity and evidence; mark NOT RUN unless actual test evidence exists.",
+    brand:"Define positioning, audience, promise, voice, messaging pillars, visual direction, do/don't rules and consistent examples.",
+    calendar:"Create a balanced schedule with themes, formats, audience value, production effort, review gates and measurable goals; do not claim posts are scheduled.",
+    producer:"Deliver production pack: angle, hooks, script, shot list, captions, thumbnail brief, metadata, fact-check and rights checklist; no false rendering/publishing claims.",
+    "creative-projects":"Track assets, milestones, dependencies, review status, versions and next actions; do not claim files were moved or generated unless confirmed.",
+    thumbnail:"Create distinct concepts with focal subject, visual hierarchy, readable text, contrast and truthful title alignment; avoid deceptive clickbait.",
+    community:"Draft empathetic policy-consistent replies; flag privacy, harassment and safety issues for human review; do not send messages.",
+    podcast:"Provide episode promise, segment timing, host questions, transitions, intro/outro, show notes and promotional snippets; flag claims to verify.",
+    ads:"Create audience-specific variants with truthful claims, CTA, landing-page alignment and test metrics; do not spend or publish.",
+    presentation:"Build a logical narrative with slide titles, concise bullets, visual suggestions, speaker notes and conclusion.",
+    portfolio:"Use supplied facts only; quantify only with evidence and create achievement-focused professional copy.",
+    support:"Answer only from approved business knowledge; give a concise answer and next step; escalate missing policy information and never promise outcomes.",
+    database:"Prefer additive migrations; explain schema, indexes, constraints, RLS, backups and rollback; mark destructive SQL and never claim execution.",
+    language:"Preserve meaning, names, numbers and tone; explain ambiguity and localize naturally without adding facts.",
+    growth:"Analyze baseline, funnel and metrics; propose experiments with hypothesis, metric, duration and decision rule; avoid causal overclaims.",
+    doctor:"Separate evidence from hypotheses, rank likely causes with confidence and provide safe diagnostics; do not claim to inspect unavailable media/systems.",
+    social:"Create platform-native drafts with hook, body, CTA, accessibility, rights and moderation checks; no false account connection/scheduling/publishing claims."
+  };
+  const PROFESSIONAL_OUTPUT_QA = [
+    "Silently quality-check relevance, completeness, factual support, consistency, clarity, usability, safety and this module's professional standard.",
+    "Fix obvious omissions and contradictions before returning the result.",
+    "Use headings, tables or checklists when useful; avoid filler and repeated generic advice.",
+    "State missing inputs and unverified assumptions. Never claim an external action, test, upload, call, payment, schedule or publication without confirmed tool evidence.",
+    "Return a polished, actionable, professional result rather than a generic basic answer."
+  ].join("\n");
   // Read-only manifest for the Automation dashboard; it reports configuration, not provider health.
   const MODULE_SPECIAL_INPUT_MODES = {
     documents: "Document upload",
@@ -1786,8 +1828,9 @@
         taskPrompt="Authorized QA target URL: "+parsed.href+"\\nTest category: "+scope+"\\nUser's requested checks: "+prompt+"\\n\\nReturn a SHORT, useful QA result only. Do not write a long test plan. Use exactly these sections: 1) STATUS: NOT RUN (unless actual test evidence was supplied; never pretend you executed browser tests), 2) KEY CHECKS: at most 5 short bullets, 3) ISSUES FOUND: only issues supported by supplied evidence; if none, say None reported, 4) NEXT ACTION: one clear action. For each confirmed issue include: issue, impact, priority, concise fix. Omit preconditions, long step-by-step instructions, generic explanations, repeated information, and blank bug-report templates. Keep the whole answer under 180 words. Do not claim you visited, scanned, logged into, or tested the URL. Do not request passwords, OTPs, tokens or private data. Only assess the target with the user's authorization.";
       }
       const scopeRule=MODULE_SCOPE_RULES[active.id]||"";
-      const moduleBoundary="Selected module scope: "+active.name+" — "+active.desc+"\n"+(scopeRule?scopeRule+"\n":"");
-      const guardedPrompt=UNIVERSAL_SCOPE_GUARD+"\n\n"+moduleBoundary+"\n"+(active.prefix&&active.id!=="tester"?active.prefix:"")+taskPrompt;
+      const proStandard=PROFESSIONAL_TASK_STANDARDS[active.id]||PROFESSIONAL_TASK_STANDARDS.chat;
+      const moduleBoundary="Selected module scope: "+active.name+" — "+active.desc+"\\n"+(scopeRule?scopeRule+"\\n":"")+"PROFESSIONAL TASK STANDARD: "+proStandard+"\\n"+PROFESSIONAL_OUTPUT_QA+"\\n";
+      const guardedPrompt=UNIVERSAL_SCOPE_GUARD+"\\n\\n"+moduleBoundary+"\\n"+(active.prefix&&active.id!=="tester"?active.prefix:"")+taskPrompt;
       const payload={action:active.action,prompt:guardedPrompt,request_id:crypto.randomUUID()};
       if(active.action==="video") payload.duration=$("module-duration")?.value||"5";
       const {data,error}=await client.functions.invoke("aidyvlo-ai",{body:payload});

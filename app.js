@@ -12,6 +12,7 @@
   let busy = false;
   let activeChatId = null;
   let chatMessages = [];
+  let chatMode = "chat";
 
   const $ = id => document.getElementById(id);
   const show = id => $(id)?.classList.remove("hidden");
@@ -181,6 +182,16 @@
     });
 
     $("chat-btn")?.addEventListener("click", sendChat);
+
+    document.querySelectorAll("[data-chat-mode]").forEach(button => button.addEventListener("click", () => {
+      chatMode = button.dataset.chatMode || "chat";
+      document.querySelectorAll("[data-chat-mode]").forEach(item => item.classList.toggle("active", item === button));
+      setText("chat-mode-label", chatMode === "chat" ? "Chat mode" : (chatMode === "image" ? "Image generation mode" : "Video generation mode"));
+      $("chat-prompt")?.focus();
+    }));
+    $("connectors-open")?.addEventListener("click", openConnectors);
+    $("connectors-close")?.addEventListener("click", () => hide("connectors-modal"));
+    $("connectors-modal")?.addEventListener("click", event => { if(event.target === $("connectors-modal")) hide("connectors-modal"); });
 
     $("chat-prompt")?.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.shiftKey) {
@@ -516,9 +527,11 @@
     thread?.appendChild(loading);
 
     try {
+      const requestAction = chatMode;
       const data = await callAI({
-        action: "chat",
-        prompt
+        action: requestAction,
+        prompt,
+        ...(requestAction === "video" ? { duration: "5" } : {})
       });
 
       const answer =
@@ -534,7 +547,9 @@
 
       chatMessages.push({
         role: "assistant",
-        content: String(answer)
+        content: String(answer),
+        mediaType: requestAction === "image" || requestAction === "video" ? requestAction : null,
+        media: requestAction === "image" || requestAction === "video" ? data : null
       });
 
       renderMessages();
@@ -561,6 +576,25 @@
     }
   }
 
+  function openConnectors() {
+    const host = $("connector-list");
+    if (!host) return;
+    host.replaceChildren();
+    const services = [
+      ["YouTube","Video publishing and channel workflows"],["Instagram","Reels and social content"],["Facebook","Pages and community"],["TikTok","Short-form video"],["WhatsApp Business","Customer messaging"],["Google Drive","Files and documents"],["GitHub","Code repositories"],["Slack","Team communication"],["Discord","Community workflows"],["LinkedIn","Professional content"],["X","Posts and updates"],["Shopify","Store and product catalog"]
+    ];
+    services.forEach(([name,description]) => {
+      const button=document.createElement("button");button.type="button";button.className="connector-option";
+      const title=document.createElement("strong");title.textContent=name;
+      const detail=document.createElement("small");detail.textContent=description;
+      const status=document.createElement("small");status.textContent="Setup required · Not connected";
+      button.append(title,detail,status);
+      button.addEventListener("click",()=>showMessage("app-message",name+" connector selected. Official authorization integration is not configured yet."));
+      host.appendChild(button);
+    });
+    show("connectors-modal");
+  }
+
   function renderMessages() {
     const thread = $("chat-thread");
     if (!thread) return;
@@ -582,6 +616,13 @@
       bubble.textContent = item.content || "";
 
       thread.appendChild(bubble);
+      if (item.mediaType && item.media) {
+        const mediaBox = document.createElement("div");
+        mediaBox.className = "result";
+        mediaBox.id = "chat-media-" + Math.random().toString(36).slice(2);
+        bubble.appendChild(mediaBox);
+        renderMediaResult(mediaBox.id, item.media, item.mediaType);
+      }
     });
 
     thread.scrollTop = thread.scrollHeight;

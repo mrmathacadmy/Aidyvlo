@@ -502,35 +502,35 @@
     if (selectedMode === "image" || selectedMode === "video") return find(selectedMode) || {id:selectedMode,name:selectedMode,action:selectedMode,standard:"Create the requested media and return a usable media asset."};
     const text = String(prompt || "").toLowerCase();
     const rules = [
-      ["image", /\\b(image|picture|photo|poster|logo|thumbnail|illustration|draw|चित्र|तस्वीर|फोटो|पोस्टर)\\b/],
-      ["video", /\\b(video|reel|shorts|clip|animation|film|movie|वीडियो|रील)\\b/],
-      ["audio", /\\b(audio|voice|speech|narration|voiceover|podcast|गीत|आवाज|बोलकर)\\b/],
-      ["code", /\\b(code|coding|website|web app|app|game|html|css|javascript|python|bug|debug|build|develop|कोड|वेबसाइट|ऐप|गेम)\\b/],
-      ["documents", /\\b(document|pdf|summari[sz]e|extract|compare file|report|दस्तावेज|सारांश)\\b/],
-      ["data", /\\b(data|dataset|csv|spreadsheet|excel|analytics|chart|graph|डेटा|विश्लेषण)\\b/],
-      ["learning", /\\b(teach|learn|lesson|syllabus|chapter|homework|explain topic|पढ़ाओ|समझाओ|अध्याय|पाठ्यक्रम)\\b/],
-      ["research", /\\b(research|fact check|sources|evidence|investigate|तथ्य जांच|रिसर्च)\\b/],
-      ["business", /\\b(business plan|business|startup|operations|व्यापार|बिजनेस)\\b/],
-      ["commerce", /\\b(product listing|ecommerce|e-commerce|shopify|catalog|product description|प्रोडक्ट)\\b/],
-      ["social", /\\b(social media|youtube channel|instagram|facebook|tiktok|publish|posting|schedule post|सोशल मीडिया)\\b/],
-      ["calendar", /\\b(content calendar|content schedule|posting calendar|कंटेंट कैलेंडर)\\b/],
-      ["brand", /\\b(brand|branding|brand voice|style guide|ब्रांड)\\b/],
-      ["ads", /\\b(advertisement|advertising|ad campaign|marketing ad|विज्ञापन)\\b/],
-      ["thumbnail", /\\b(thumbnail|title ideas|video title|थंबनेल)\\b/],
-      ["presentation", /\\b(presentation|slides|powerpoint|ppt|प्रेजेंटेशन|स्लाइड)\\b/],
-      ["portfolio", /\\b(portfolio|resume|cv|रिज्यूमे|पोर्टफोलियो)\\b/],
-      ["meeting", /\\b(meeting notes|meeting summary|transcript|minutes of meeting|बैठक)\\b/],
-      ["workflow", /\\b(workflow|automation|automate|process steps|ऑटोमेशन|वर्कफ़्लो)\\b/],
-      ["tester", /\\b(test website|test app|qa|test cases|quality assurance|website tester|testing)\\b/],
-      ["accessibility", /\\b(accessibility|accessible|alt text|captions|screen reader|सुलभता)\\b/],
-      ["language", /\\b(translate|translation|locali[sz]e|language conversion|अनुवाद|भाषांतर)\\b/],
-      ["support", /\\b(customer support|customer care|faq|support reply|complaint reply|ग्राहक सहायता)\\b/],
-      ["database", /\\b(database|sql|schema|migration|rls|supabase table|डेटाबेस)\\b/],
-      ["growth", /\\b(growth strategy|growth metrics|funnel|kpi|conversion rate|ग्रोथ)\\b/],
-      ["community", /\\b(community|moderation|comments|community reply|कम्युनिटी)\\b/],
-      ["podcast", /\\b(podcast episode|podcast script|podcast)\\b/],
-      ["doctor", /\\b(review my reel|analyze my video|video feedback|content audit|रील समीक्षा)\\b/],
-      ["local", /\\b(local business|google business profile|local marketing|nearby business)\\b/]
+      ["image", /\b(image|picture|photo|poster|logo|thumbnail|illustration|draw|चित्र|तस्वीर|फोटो|पोस्टर)\b/],
+      ["video", /\b(video|reel|shorts|clip|animation|film|movie|वीडियो|रील)\b/],
+      ["audio", /\b(audio|voice|speech|narration|voiceover|podcast|गीत|आवाज|बोलकर)\b/],
+      ["code", /\b(code|coding|website|web app|app|game|html|css|javascript|python|bug|debug|build|develop|कोड|वेबसाइट|ऐप|गेम)\b/],
+      ["documents", /\b(document|pdf|summari[sz]e|extract|compare file|report|दस्तावेज|सारांश)\b/],
+      ["data", /\b(data|dataset|csv|spreadsheet|excel|analytics|chart|graph|डेटा|विश्लेषण)\b/],
+      ["learning", /\b(teach|learn|lesson|syllabus|chapter|homework|explain topic|पढ़ाओ|समझाओ|अध्याय|पाठ्यक्रम)\b/],
+      ["research", /\b(research|fact check|sources|evidence|investigate|तथ्य जांच|रिसर्च)\b/],
+      ["business", /\b(business plan|business|startup|operations|व्यापार|बिजनेस)\b/],
+      ["commerce", /\b(product listing|ecommerce|e-commerce|shopify|catalog|product description|प्रोडक्ट)\b/],
+      ["social", /\b(social media|youtube channel|instagram|facebook|tiktok|publish|posting|schedule post|सोशल मीडिया)\b/],
+      ["calendar", /\b(content calendar|content schedule|posting calendar|कंटेंट कैलेंडर)\b/],
+      ["brand", /\b(brand|branding|brand voice|style guide|ब्रांड)\b/],
+      ["ads", /\b(advertisement|advertising|ad campaign|marketing ad|विज्ञापन)\b/],
+      ["thumbnail", /\b(thumbnail|title ideas|video title|थंबनेल)\b/],
+      ["presentation", /\b(presentation|slides|powerpoint|ppt|प्रेजेंटेशन|स्लाइड)\b/],
+      ["portfolio", /\b(portfolio|resume|cv|रिज्यूमे|पोर्टफोलियो)\b/],
+      ["meeting", /\b(meeting notes|meeting summary|transcript|minutes of meeting|बैठक)\b/],
+      ["workflow", /\b(workflow|automation|automate|process steps|ऑटोमेशन|वर्कफ़्लो)\b/],
+      ["tester", /\b(test website|test app|qa|test cases|quality assurance|website tester|testing)\b/],
+      ["accessibility", /\b(accessibility|accessible|alt text|captions|screen reader|सुलभता)\b/],
+      ["language", /\b(translate|translation|locali[sz]e|language conversion|अनुवाद|भाषांतर)\b/],
+      ["support", /\b(customer support|customer care|faq|support reply|complaint reply|ग्राहक सहायता)\b/],
+      ["database", /\b(database|sql|schema|migration|rls|supabase table|डेटाबेस)\b/],
+      ["growth", /\b(growth strategy|growth metrics|funnel|kpi|conversion rate|ग्रोथ)\b/],
+      ["community", /\b(community|moderation|comments|community reply|कम्युनिटी)\b/],
+      ["podcast", /\b(podcast episode|podcast script|podcast)\b/],
+      ["doctor", /\b(review my reel|analyze my video|video feedback|content audit|रील समीक्षा)\b/],
+      ["local", /\b(local business|google business profile|local marketing|nearby business)\b/]
     ];
     for (const [id, pattern] of rules) if (pattern.test(text)) return find(id) || find("chat") || {id:"chat",name:"AI Chat",action:"chat",standard:"Answer helpfully."};
     return find("chat") || {id:"chat",name:"AI Chat",action:"chat",standard:"Answer helpfully."};
@@ -918,9 +918,9 @@
 
       if (encoded.startsWith("data:audio/")) {
         audioUrl = encoded;
-      } else if (encoded && /^[A-Za-z0-9+/=\\s]+$/.test(encoded)) {
+      } else if (encoded && /^[A-Za-z0-9+/=\s]+$/.test(encoded)) {
         try {
-          const binary = atob(encoded.replace(/\\s/g, ""));
+          const binary = atob(encoded.replace(/\s/g, ""));
           const bytes = new Uint8Array(binary.length);
           for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
           audioUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));

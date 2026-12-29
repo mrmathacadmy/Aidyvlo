@@ -424,7 +424,7 @@
       groups.get(group).push({
         name,
         action: meta?.action || "No manifest entry",
-        profile: meta ? (meta.hasInputProfile ? "Task form" : "Prompt only") : "Unknown",
+        profile: meta ? (meta.inputMode || (meta.hasInputProfile ? "Guided task form" : "Prompt only")) : "Unknown",
         status: menuOK && mappedOK ? "UI + action mapped" : "Needs review"
       });
     });
@@ -448,7 +448,7 @@
     const unlisted = manifest.filter(item => !entries.some(entry => entry.dataset.moduleId === item.id)).length;
     if (summary) summary.textContent =
       entries.length + " UI modules · " + menuReady + " menus with all 7 controls · " +
-      mapped + " action mappings recognized · " + profiles + " task input forms · " +
+      mapped + " action mappings recognized · " + profiles + " guided task forms (standard + specialized) · " +
       (workspaceReady ? "shared workspace present" : "shared workspace incomplete") +
       ". Missing manifest entries: " + missing + "; manifest modules not rendered: " + unlisted +
       ". This is a local configuration audit only—not an AI, billing, database or media-generation test.";

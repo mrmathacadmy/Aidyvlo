@@ -96,7 +96,12 @@
       if(type==="select"){control=document.createElement("select");options.forEach(value=>{const option=document.createElement("option");option.value=value;option.textContent=value;control.appendChild(option);});}
       else if(type==="textarea"){control=document.createElement("textarea");control.rows=3;control.maxLength=12000;}
       else {control=document.createElement("input");control.type=type==="url"?"url":"text";control.maxLength=type==="url"?1000:3000;}
-      control.dataset.moduleInput=key;control.placeholder=type==="url"?"https://...":type==="textarea"?"Paste details here...":"Enter "+labelText.toLowerCase()+"...";
+      control.id="module-input-"+module.id+"-"+key;
+      control.dataset.moduleInput=key;
+      control.setAttribute("aria-label",labelText);
+      control.autocomplete="off";
+      control.placeholder=type==="url"?"https://...":type==="textarea"?"Paste details here...":"Enter "+labelText.toLowerCase()+"...";
+      label.htmlFor=control.id;
       label.appendChild(control);panel.appendChild(label);
     });
     host.appendChild(panel);
@@ -1584,9 +1589,22 @@
       prompt="Video reference: "+parsed.href+"\\nTranscript/captions: "+transcript+"\\nAdditional context: "+context+"\\nUser's review request: "+prompt;
     }
     const moduleInputValues={};
+    let invalidInput=null;
     document.querySelectorAll("#module-extra [data-module-input]").forEach(control=>{
-      const value=String(control.value||"").trim();if(value)moduleInputValues[control.dataset.moduleInput]=value;
+      const value=String(control.value||"").trim();
+      if(control.type==="url" && value && !control.checkValidity()) {
+        control.setAttribute("aria-invalid","true");
+        if(!invalidInput)invalidInput=control;
+      } else {
+        control.removeAttribute("aria-invalid");
+        if(value)moduleInputValues[control.dataset.moduleInput]=value;
+      }
     });
+    if(invalidInput) {
+      const out=$("module-output");
+      out.textContent="Please enter a valid URL beginning with http:// or https:// in the "+(invalidInput.getAttribute("aria-label")||"URL")+" field.";
+      out.classList.remove("hidden");invalidInput.focus();return;
+    }
     if(Object.keys(moduleInputValues).length)prompt=(prompt?prompt+"\\n\\n":"")+"Additional task details:\\n"+Object.entries(moduleInputValues).map(([key,value])=>key+": "+value).join("\\n");
     if(!prompt && !((active.id==="documents" || active.id==="data") && uploadedAnalysisFile)){$("module-prompt").focus();return;}
     running=true; const btn=$("module-run"); btn.disabled=true; btn.textContent="Working...";

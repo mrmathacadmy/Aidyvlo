@@ -143,6 +143,14 @@
     "creative-projects": "Production project manager"
   };
   // Describes the actual workspace controls; it does not imply an external integration is active.
+  window.AIDYVLO_CHAT_ROUTER = MODULES.map(module => ({
+    id: module.id,
+    name: module.name,
+    action: module.action,
+    prefix: module.prefix || "",
+    standard: PROFESSIONAL_TASK_STANDARDS[module.id] || "Give a complete, accurate and practical result for this task.",
+    scopeRule: MODULE_SCOPE_RULES[module.id] || ""
+  }));
   window.AIDYVLO_MODULE_MANIFEST = MODULES.map(module => {
     const hasStandardForm = Object.prototype.hasOwnProperty.call(MODULE_INPUT_PROFILES, module.id);
     const specialInputMode = MODULE_SPECIAL_INPUT_MODES[module.id] || null;

@@ -708,6 +708,70 @@
     }
   }
 
+  async function openUniversalLibrary() {
+    const host=$("module-workspace");
+    if(!host)return;
+    $("module-title").textContent="Universal File Library";
+    $("module-description").textContent="Browse and export your saved AI results across modules.";
+    $("module-prompt").classList.add("hidden");$("module-run").classList.add("hidden");
+    $("module-extra").replaceChildren();
+    const out=$("module-output");out.replaceChildren();out.classList.remove("hidden");
+    host.classList.remove("hidden");
+    const status=document.createElement("p");status.className="module-action-note";status.setAttribute("aria-live","polite");status.textContent="Loading saved results...";
+    const search=document.createElement("input");search.type="search";search.placeholder="Search prompts, modules and results...";search.setAttribute("aria-label","Search saved AI results");
+    search.style.cssText="display:block;width:100%;box-sizing:border-box;padding:11px;margin:10px 0;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff);color:var(--text);";
+    const toolbar=document.createElement("div");toolbar.className="content-calendar-actions";
+    const refresh=document.createElement("button");refresh.type="button";refresh.className="secondary-btn";refresh.textContent="Refresh library";
+    const exportAll=document.createElement("button");exportAll.type="button";exportAll.className="secondary-btn";exportAll.textContent="Export library (.json)";
+    const list=document.createElement("div");list.className="module-history-list";
+    out.append(status,search,toolbar,list);toolbar.append(refresh,exportAll);
+    if(!client||!user){status.textContent="Please log in to view your saved library.";return;}
+    let records=[];
+    const download=(name,mime,content)=>{
+      const blob=new Blob([content],{type:mime});const objectUrl=URL.createObjectURL(blob);
+      const link=document.createElement("a");link.href=objectUrl;link.download=name;document.body.appendChild(link);link.click();link.remove();
+      setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+    };
+    const render=()=>{
+      const q=search.value.trim().toLowerCase();list.replaceChildren();
+      const filtered=records.filter(item=>[item.module_id,item.action,item.prompt,JSON.stringify(item.result||{})].join(" ").toLowerCase().includes(q));
+      status.textContent=filtered.length+" of "+records.length+" saved record(s). Library shows saved history; it does not copy remote media files into storage.";
+      if(!filtered.length){const empty=document.createElement("p");empty.className="module-action-note";empty.textContent=records.length?"No matching results. Try another search.":"No saved results yet. Run a module with auto-save enabled, or check that module's History.";list.appendChild(empty);return;}
+      filtered.forEach(item=>{
+        const card=document.createElement("article");card.className="module-history-item";
+        const title=document.createElement("strong");title.textContent=(item.module_id||"Module")+" · "+(item.action||"Result");
+        const date=document.createElement("p");date.textContent=item.created_at?new Date(item.created_at).toLocaleString():"Date unavailable";
+        const prompt=document.createElement("p");prompt.textContent=item.prompt||"No prompt saved.";
+        const state=document.createElement("p");state.textContent="Status: "+(item.status||"saved");
+        card.append(title,date,prompt,state);
+        const actions=document.createElement("div");actions.className="content-calendar-actions";
+        const saveJson=document.createElement("button");saveJson.type="button";saveJson.className="secondary-btn";saveJson.textContent="Download JSON";
+        saveJson.addEventListener("click",()=>download("aidyvlo-library-"+String(item.id).slice(0,10)+".json","application/json;charset=utf-8",JSON.stringify(item,null,2)));
+        const resultText=String(item.result?.text??item.result?.summary??item.result?.output??item.result?.result??"");
+        const saveText=document.createElement("button");saveText.type="button";saveText.className="secondary-btn";saveText.textContent="Download text";
+        saveText.disabled=!resultText;
+        saveText.addEventListener("click",()=>download("aidyvlo-library-"+String(item.id).slice(0,10)+".txt","text/plain;charset=utf-8",resultText));
+        actions.append(saveJson,saveText);card.appendChild(actions);list.appendChild(card);
+      });
+    };
+    const load=async()=>{
+      refresh.disabled=true;status.textContent="Loading saved results...";
+      try{
+        const {data,error}=await client.from("aidyvlo_module_history")
+          .select("id,module_id,action,prompt,result,status,created_at")
+          .eq("user_id",user.id).order("created_at",{ascending:false}).limit(200);
+        if(error)throw error;
+        records=data||[];render();
+      }catch(error){status.textContent="Library could not load: "+(error.message||String(error))+". Check aidyvlo_module_history permissions and RLS.";}
+      finally{refresh.disabled=false;}
+    };
+    search.addEventListener("input",render);
+    refresh.addEventListener("click",load);
+    exportAll.addEventListener("click",()=>download("aidyvlo-universal-library.json","application/json;charset=utf-8",JSON.stringify({exported_at:new Date().toISOString(),records},null,2)));
+    exportAll.disabled=false;
+    await load();
+  }
+
   function ensureAutoSaveControl() {
     const host=$(".modules-heading");
     if(!host || $("auto-save-module-outputs")) return;
@@ -728,7 +792,9 @@
     label.append(toggle,text);
     const note=document.createElement("p");note.id="auto-save-module-status";note.className="module-action-note";
     note.textContent=autoSaveOutputs?"New successful text outputs will be saved automatically to each module's View / Manage list.":"Automatic output saving is off.";
-    host.append(label,note);
+    const libraryButton=document.createElement("button");libraryButton.type="button";libraryButton.className="secondary-btn";libraryButton.textContent="Open Universal File Library";libraryButton.style.marginTop="10px";
+    libraryButton.addEventListener("click",openUniversalLibrary);
+    host.append(label,note,libraryButton);
   }
 
   async function autoSaveModuleOutput(module,prompt,outputText,requestId) {

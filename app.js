@@ -499,41 +499,64 @@
   function resolveChatRoute(prompt, selectedMode) {
     const routes = window.AIDYVLO_CHAT_ROUTER || [];
     const find = id => routes.find(item => item.id === id);
-    if (selectedMode === "image" || selectedMode === "video") return find(selectedMode) || {id:selectedMode,name:selectedMode,action:selectedMode,standard:"Create the requested media and return a usable media asset."};
-    const text = String(prompt || "").toLowerCase();
+    const fallback = find("chat") || {
+      id: "chat",
+      name: "AI Chat",
+      action: "chat",
+      standard: "Answer helpfully and clearly."
+    };
+
+    if (selectedMode === "image" || selectedMode === "video") {
+      return find(selectedMode) || {
+        id: selectedMode,
+        name: selectedMode,
+        action: selectedMode,
+        standard: "Create the requested media and return a usable media asset."
+      };
+    }
+
+    const text = String(prompt || "").toLowerCase().normalize("NFKC");
     const rules = [
-      ["image", /\b(image|picture|photo|poster|logo|thumbnail|illustration|draw|चित्र|तस्वीर|फोटो|पोस्टर)\b/],
-      ["video", /\b(video|reel|shorts|clip|animation|film|movie|वीडियो|रील)\b/],
-      ["audio", /\b(audio|voice|speech|narration|voiceover|podcast|गीत|आवाज|बोलकर)\b/],
-      ["code", /\b(code|coding|website|web app|app|game|html|css|javascript|python|bug|debug|build|develop|कोड|वेबसाइट|ऐप|गेम)\b/],
-      ["documents", /\b(document|pdf|summari[sz]e|extract|compare file|report|दस्तावेज|सारांश)\b/],
-      ["data", /\b(data|dataset|csv|spreadsheet|excel|analytics|chart|graph|डेटा|विश्लेषण)\b/],
-      ["learning", /\b(teach|learn|lesson|syllabus|chapter|homework|explain topic|पढ़ाओ|समझाओ|अध्याय|पाठ्यक्रम)\b/],
-      ["research", /\b(research|fact check|sources|evidence|investigate|तथ्य जांच|रिसर्च)\b/],
-      ["business", /\b(business plan|business|startup|operations|व्यापार|बिजनेस)\b/],
-      ["commerce", /\b(product listing|ecommerce|e-commerce|shopify|catalog|product description|प्रोडक्ट)\b/],
-      ["social", /\b(social media|youtube channel|instagram|facebook|tiktok|publish|posting|schedule post|सोशल मीडिया)\b/],
-      ["calendar", /\b(content calendar|content schedule|posting calendar|कंटेंट कैलेंडर)\b/],
-      ["brand", /\b(brand|branding|brand voice|style guide|ब्रांड)\b/],
-      ["ads", /\b(advertisement|advertising|ad campaign|marketing ad|विज्ञापन)\b/],
-      ["thumbnail", /\b(thumbnail|title ideas|video title|थंबनेल)\b/],
-      ["presentation", /\b(presentation|slides|powerpoint|ppt|प्रेजेंटेशन|स्लाइड)\b/],
-      ["portfolio", /\b(portfolio|resume|cv|रिज्यूमे|पोर्टफोलियो)\b/],
-      ["meeting", /\b(meeting notes|meeting summary|transcript|minutes of meeting|बैठक)\b/],
-      ["workflow", /\b(workflow|automation|automate|process steps|ऑटोमेशन|वर्कफ़्लो)\b/],
-      ["tester", /\b(test website|test app|qa|test cases|quality assurance|website tester|testing)\b/],
-      ["accessibility", /\b(accessibility|accessible|alt text|captions|screen reader|सुलभता)\b/],
-      ["language", /\b(translate|translation|locali[sz]e|language conversion|अनुवाद|भाषांतर)\b/],
-      ["support", /\b(customer support|customer care|faq|support reply|complaint reply|ग्राहक सहायता)\b/],
-      ["database", /\b(database|sql|schema|migration|rls|supabase table|डेटाबेस)\b/],
-      ["growth", /\b(growth strategy|growth metrics|funnel|kpi|conversion rate|ग्रोथ)\b/],
-      ["community", /\b(community|moderation|comments|community reply|कम्युनिटी)\b/],
-      ["podcast", /\b(podcast episode|podcast script|podcast)\b/],
-      ["doctor", /\b(review my reel|analyze my video|video feedback|content audit|रील समीक्षा)\b/],
-      ["local", /\b(local business|google business profile|local marketing|nearby business)\b/]
+      ["thumbnail", /\\b(thumbnail|video title|title ideas|थंबनेल|शीर्षक)\\b/, ["थंबनेल", "वीडियो का टाइटल", "टाइटल आइडिया"]],
+      ["presentation", /\\b(presentation|slides|powerpoint|ppt)\\b/, ["प्रेजेंटेशन", "स्लाइड"]],
+      ["creative-projects", /\\b(short film|film project|creative project|music video|storyboard)\\b/, ["शॉर्ट फिल्म", "कहानी प्रोजेक्ट", "क्रिएटिव प्रोजेक्ट"]],
+      ["producer", /\\b(daily content|content pack|content production|creator pack)\\b/, ["कंटेंट पैक", "डेली कंटेंट", "वीडियो पैकेज"]],
+      ["video", /\\b(video|reel|shorts|clip|animation|film|movie)\\b/, ["वीडियो", "रील", "शॉर्ट्स", "एनिमेशन", "फिल्म"]],
+      ["image", /\\b(image|picture|photo|poster|logo|illustration|draw)\\b/, ["इमेज", "तस्वीर", "फोटो", "पोस्टर", "लोगो", "चित्र"]],
+      ["audio", /\\b(audio|voice|speech|narration|voiceover|song|music|podcast)\\b/, ["ऑडियो", "आवाज", "वॉइस", "गाना", "गीत", "संगीत", "पॉडकास्ट"]],
+      ["code", /\\b(code|coding|website|web app|app|game|html|css|javascript|python|bug|debug|build|develop)\\b/, ["कोड", "कोडिंग", "वेबसाइट", "ऐप", "गेम", "बग ठीक"]],
+      ["documents", /\\b(document|pdf|summari[sz]e|extract|compare file|report)\\b/, ["दस्तावेज", "पीडीएफ", "सारांश", "रिपोर्ट"]],
+      ["data", /\\b(data|dataset|csv|spreadsheet|excel|analytics|chart|graph)\\b/, ["डेटा", "एक्सेल", "चार्ट", "ग्राफ", "विश्लेषण"]],
+      ["learning", /\\b(teach|learn|lesson|syllabus|chapter|homework|explain topic|study)\\b/, ["पढ़ाओ", "पढ़ना", "समझाओ", "अध्याय", "पाठ्यक्रम", "होमवर्क", "सीखना"]],
+      ["research", /\\b(research|fact check|sources|evidence|investigate)\\b/, ["रिसर्च", "तथ्य जांच", "स्रोत", "सबूत"]],
+      ["business", /\\b(business plan|business|startup|operations)\\b/, ["बिजनेस प्लान", "व्यापार", "बिजनेस", "स्टार्टअप"]],
+      ["commerce", /\\b(product listing|ecommerce|e-commerce|shopify|catalog|product description)\\b/, ["प्रोडक्ट लिस्टिंग", "ई-कॉमर्स", "कैटलॉग", "उत्पाद विवरण"]],
+      ["social", /\\b(social media|youtube channel|instagram|facebook|tiktok|publish|posting|schedule post)\\b/, ["सोशल मीडिया", "यूट्यूब चैनल", "इंस्टाग्राम", "फेसबुक", "पोस्ट प्रकाशित"]],
+      ["calendar", /\\b(content calendar|content schedule|posting calendar)\\b/, ["कंटेंट कैलेंडर", "पोस्टिंग कैलेंडर"]],
+      ["brand", /\\b(brand|branding|brand voice|style guide)\\b/, ["ब्रांड", "ब्रांडिंग"]],
+      ["ads", /\\b(advertisement|advertising|ad campaign|marketing ad)\\b/, ["विज्ञापन", "ऐड कैंपेन", "मार्केटिंग ऐड"]],
+      ["portfolio", /\\b(portfolio|resume|cv)\\b/, ["पोर्टफोलियो", "रिज्यूमे", "बायोडाटा"]],
+      ["meeting", /\\b(meeting notes|meeting summary|transcript|minutes of meeting)\\b/, ["मीटिंग नोट्स", "बैठक का सार"]],
+      ["workflow", /\\b(workflow|automation|automate|process steps)\\b/, ["वर्कफ़्लो", "ऑटोमेशन", "अपने आप प्रक्रिया"]],
+      ["tester", /\\b(test website|test app|qa|test cases|quality assurance|website tester|testing)\\b/, ["वेबसाइट टेस्ट", "ऐप टेस्ट", "टेस्ट केस", "जांच"]],
+      ["accessibility", /\\b(accessibility|accessible|alt text|captions|screen reader)\\b/, ["एक्सेसिबिलिटी", "कैप्शन", "ऑल्ट टेक्स्ट"]],
+      ["language", /\\b(translate|translation|locali[sz]e|language conversion)\\b/, ["अनुवाद", "ट्रांसलेट", "भाषा बदलो"]],
+      ["support", /\\b(customer support|customer care|faq|support reply|complaint reply)\\b/, ["ग्राहक सहायता", "कस्टमर सपोर्ट", "शिकायत का जवाब"]],
+      ["database", /\\b(database|sql|schema|migration|rls|supabase table)\\b/, ["डेटाबेस", "टेबल बनाओ", "एसक्यूएल", "माइग्रेशन"]],
+      ["growth", /\\b(growth strategy|growth metrics|funnel|kpi|conversion rate)\\b/, ["ग्रोथ", "कन्वर्जन", "केपीआई"]],
+      ["community", /\\b(community|moderation|comments|community reply)\\b/, ["कम्युनिटी", "कमेंट मॉडरेशन", "टिप्पणियां"]],
+      ["podcast", /\\b(podcast episode|podcast script|podcast)\\b/, ["पॉडकास्ट एपिसोड", "पॉडकास्ट स्क्रिप्ट"]],
+      ["doctor", /\\b(review my reel|analyze my video|video feedback|content audit)\\b/, ["रील की समीक्षा", "वीडियो का विश्लेषण", "कंटेंट ऑडिट"]],
+      ["local", /\\b(local business|google business profile|local marketing|nearby business)\\b/, ["लोकल बिजनेस", "स्थानीय व्यापार"]]
     ];
-    for (const [id, pattern] of rules) if (pattern.test(text)) return find(id) || find("chat") || {id:"chat",name:"AI Chat",action:"chat",standard:"Answer helpfully."};
-    return find("chat") || {id:"chat",name:"AI Chat",action:"chat",standard:"Answer helpfully."};
+
+    for (const [id, englishPattern, hindiTerms] of rules) {
+      if (englishPattern.test(text) || hindiTerms.some(term => text.includes(term))) {
+        return find(id) || fallback;
+      }
+    }
+
+    return fallback;
   }
 
   async function sendChat() {

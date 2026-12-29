@@ -630,19 +630,67 @@
     const host = $("connector-list");
     if (!host) return;
     host.replaceChildren();
-    const services = [
-      ["YouTube","Video publishing and channel workflows"],["Instagram","Reels and social content"],["Facebook","Pages and community"],["TikTok","Short-form video"],["WhatsApp Business","Customer messaging"],["Google Drive","Files and documents"],["GitHub","Code repositories"],["Slack","Team communication"],["Discord","Community workflows"],["LinkedIn","Professional content"],["X","Posts and updates"],["Shopify","Store and product catalog"]
+    const groups = [
+      {title:"Already used in our projects",items:[
+        ["GitHub","Code repository and deployment workflow","Project used"],
+        ["Supabase","Database, authentication and Edge Functions","Project used"],
+        ["MeshAPI","AI model and media API provider","Project used"],
+        ["Google Gemini","AI model provider","Project setup worked on"],
+        ["Razorpay","Payment gateway test integration","Test setup worked on"]
+      ]},
+      {title:"Social & messaging",items:[
+        ["YouTube","Channels, videos and analytics"],["Instagram","Posts and Reels"],["Facebook Pages","Pages and community"],["TikTok","Short-form video"],["LinkedIn","Professional posts"],["X","Posts and updates"],["Pinterest","Pins and boards"],["Reddit","Communities and posts"],["WhatsApp Business","Customer messaging"],["Telegram","Bots and channels"],["Discord","Servers and community"],["Slack","Team messaging"]
+      ]},
+      {title:"Google & Microsoft",items:[
+        ["Google Drive","Files and folders"],["Gmail","Email"],["Google Calendar","Events and schedules"],["Google Docs","Documents"],["Google Sheets","Spreadsheets"],["Google Slides","Presentations"],["Google Analytics","Website analytics"],["Google Search Console","Search performance"],["Google Ads","Ad campaign reporting"],["Microsoft OneDrive","Cloud files"],["Outlook","Email and calendar"],["Microsoft Teams","Team collaboration"],["Excel","Spreadsheets"],["Word","Documents"]
+      ]},
+      {title:"Development & databases",items:[
+        ["GitLab","Repositories and CI"],["Bitbucket","Repositories"],["Firebase","App backend"],["PostgreSQL","Relational database"],["MySQL","Relational database"],["MongoDB","Document database"],["Vercel","Web deployment"],["Netlify","Web deployment"],["Cloudflare","DNS and edge services"],["WordPress","Website content"],["Webflow","Website builder"]
+      ]},
+      {title:"AI & media",items:[
+        ["OpenAI","AI models and tools"],["Anthropic Claude","AI assistant and API"],["Hugging Face","Models and datasets"],["ElevenLabs","Voice generation"],["Sarvam AI","Indian language AI and speech"],["Canva","Design and creative assets"],["Figma","Interface design"],["MeshAPI","AI model gateway"]
+      ]},
+      {title:"Business, commerce & payments",items:[
+        ["Shopify","Online store"],["WooCommerce","Online store"],["Razorpay","Payments"],["Stripe","Payments"],["PayPal","Payments"],["Google Merchant Center","Product listings"],["Meta Ads","Ad campaign reporting"],["HubSpot","CRM and marketing"],["Salesforce","CRM"],["Zoho","Business apps"]
+      ]},
+      {title:"Productivity & automation",items:[
+        ["Notion","Notes and knowledge base"],["Trello","Boards and tasks"],["Asana","Project management"],["Jira","Issue tracking"],["Linear","Product development"],["Zapier","Workflow automation"],["Make","Workflow automation"],["n8n","Workflow automation"],["Zoom","Meetings"],["Google Meet","Meetings"]
+      ]}
     ];
-    services.forEach(([name,description]) => {
-      const button=document.createElement("button");button.type="button";button.className="connector-option";
-      const title=document.createElement("strong");title.textContent=name;
-      const detail=document.createElement("small");detail.textContent=description;
-      const status=document.createElement("small");status.textContent="Setup required · Not connected";
-      button.append(title,detail,status);
-      button.addEventListener("click",()=>showMessage("app-message",name+" connector selected. Official authorization integration is not configured yet."));
-      host.appendChild(button);
-    });
+    const used = new Set(["GitHub","Supabase","MeshAPI","Google Gemini","Razorpay"]);
+    const search=document.createElement("input");
+    search.type="search";search.id="connector-search";search.placeholder="Search 70+ connectors...";search.setAttribute("aria-label","Search connectors");
+    search.className="connector-search";
+    host.appendChild(search);
+    const catalog=document.createElement("div");catalog.className="connector-catalog";host.appendChild(catalog);
+    const render=()=>{
+      catalog.replaceChildren();
+      const query=search.value.trim().toLowerCase();
+      let shown=0;
+      groups.forEach(group=>{
+        const items=group.items.filter(([name,desc])=>(name+" "+desc).toLowerCase().includes(query));
+        if(!items.length)return;
+        const section=document.createElement("section");section.className="connector-group";
+        const heading=document.createElement("h3");heading.textContent=group.title;section.appendChild(heading);
+        const grid=document.createElement("div");grid.className="connector-grid";
+        items.forEach(([name,description,label])=>{
+          shown++;
+          const card=document.createElement("article");card.className="connector-option";
+          const title=document.createElement("strong");title.textContent=name;
+          const detail=document.createElement("small");detail.textContent=description;
+          const status=document.createElement("small");status.className="connector-state";
+          status.textContent=used.has(name)?"Previously used in project · Website OAuth connector not configured":"Available in catalog · Setup required";
+          card.append(title,detail,status);
+          grid.appendChild(card);
+        });
+        section.appendChild(grid);catalog.appendChild(section);
+      });
+      if(!shown){const empty=document.createElement("p");empty.className="muted";empty.textContent="No matching connector. Try another name.";catalog.appendChild(empty);}
+    };
+    search.addEventListener("input",render);
+    render();
     show("connectors-modal");
+    search.focus();
   }
 
   function renderMessages() {

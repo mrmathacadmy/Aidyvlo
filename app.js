@@ -582,7 +582,7 @@
 
       const lowerPrompt = prompt.toLowerCase();
       const managerSignals = [
-        /\\b(and then|also create|along with|end.to.end|complete project|full workflow|multiple tasks|coordinate|orchestrate)\\b/,
+        /\b(and then|also create|along with|end.to.end|complete project|full workflow|multiple tasks|coordinate|orchestrate)\b/,
         /(aur|saath mein|iske baad|poora project|ek saath|sabhi kaam|milakar|पूरा प्रोजेक्ट|साथ में|इसके बाद|एक साथ)/
       ];
       const managerMode = managerSignals.some(pattern => pattern.test(lowerPrompt));

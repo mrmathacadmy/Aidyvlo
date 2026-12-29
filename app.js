@@ -585,6 +585,9 @@
       });
 
       const answer =
+        requestAction === "video" ? "Video generation started." :
+        requestAction === "image" ? "Image generated." :
+        requestAction === "audio" ? "Audio generated." :
         data.result ??
         data.reply ??
         data.text ??
@@ -598,8 +601,8 @@
       chatMessages.push({
         role: "assistant",
         content: String(answer),
-        mediaType: requestAction === "image" || requestAction === "video" ? requestAction : null,
-        media: requestAction === "image" || requestAction === "video" ? data : null
+        mediaType: ["image", "video", "audio"].includes(requestAction) ? requestAction : null,
+        media: ["image", "video", "audio"].includes(requestAction) ? data : null
       });
 
       renderMessages();
@@ -858,6 +861,8 @@
     loadChatHistory();
   }
 
+  const activeVideoPolls = new Set();
+
   function renderMediaResult(targetId, data, mediaType) {
     const output = $(targetId);
     if (!output) return;
@@ -865,136 +870,194 @@
     output.replaceChildren();
     output.classList.remove("hidden");
 
-    const isAudio = mediaType === "audio" || data?.action === "audio";
-    let url =
-      data.url ||
-      data.image_url ||
-      data.video_url ||
-      data.audio_url ||
-      data.data?.url;
+    const type = mediaType || data?.action || data?.type || "image";
 
-    // MeshAPI/Sarvam may return raw WAV bytes encoded as base64 in result.
-    let audioBase64 = isAudio && typeof data.result === "string" ? data.result : "";
-    if (audioBase64.startsWith("data:audio/")) {
-      const link = document.createElement("a");
-      link.href = audioBase64;
-      link.download = "aidyvlo-audio.wav";
-      link.textContent = "Download Audio";
-      link.className = "audio-download";
-      const player = document.createElement("audio");
-      player.controls = true;
-      player.preload = "metadata";
-      player.src = audioBase64;
-      output.append(player, link);
+    if (type === "video") {
+      const videoUrl = data.video_url || data.url || data.result?.video_url || data.result?.url;
+      if (videoUrl && typeof videoUrl === "string") {
+        const player = document.createElement("video");
+        player.controls = true;
+        player.playsInline = true;
+        player.preload = "metadata";
+        player.src = videoUrl;
+        player.style.maxWidth = "100%";
+        player.style.width = "100%";
+        output.appendChild(player);
+        const link = document.createElement("a");
+        link.href = videoUrl;
+        link.download = "aidyvlo-video.mp4";
+        link.textContent = "⬇ Download Video";
+        link.className = "audio-download";
+        output.appendChild(link);
+        return;
+      }
+
+      const taskId = data.task_id || data.result?.id || data.result?.task_id;
+      const status = document.createElement("p");
+      status.className = "muted";
+      status.textContent = taskId
+        ? "Video task created. Waiting for the video to finish..."
+        : "Video response received, but no task ID or video URL was returned.";
+      output.appendChild(status);
+
+      if (taskId) {
+        const key = String(taskId);
+        if (!activeVideoPolls.has(key)) {
+          activeVideoPolls.add(key);
+          pollVideoUntilReady(key, output).finally(() => activeVideoPolls.delete(key));
+        }
+      }
       return;
     }
 
-    if (audioBase64 && /^[A-Za-z0-9+/=\\s]+$/.test(audioBase64)) {
-      try {
-        audioBase64 = audioBase64.replace(/\\s/g, "");
-        const binary = atob(audioBase64);
-        const bytes = new Uint8Array(binary.length);
-        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-        const audioBlob = new Blob([bytes], { type: "audio/wav" });
-        url = URL.createObjectURL(audioBlob);
-      } catch (error) {
-        console.error("Could not decode generated audio:", error);
-      }
-    }
+    if (type === "audio" || data?.audio_base64 || data?.audio_url) {
+      let audioUrl = data.audio_url || data.url || "";
+      const encoded = data.audio_base64 ||
+        (typeof data.result === "string" ? data.result : "");
+      const mime = data.audio_mime || "audio/mpeg";
 
-    if (typeof url === "string" && url) {
-      let element;
-      if (isAudio || /\\.(mp3|wav|ogg|m4a)(\\?|$)/i.test(url)) {
-        element = document.createElement("audio");
-        element.controls = true;
-        element.preload = "metadata";
-        element.src = url;
-        element.className = "generated-audio-player";
-        output.appendChild(element);
+      if (encoded.startsWith("data:audio/")) {
+        audioUrl = encoded;
+      } else if (encoded && /^[A-Za-z0-9+/=\\s]+$/.test(encoded)) {
+        try {
+          const binary = atob(encoded.replace(/\\s/g, ""));
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          audioUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        } catch (error) {
+          console.error("Could not decode generated audio:", error);
+        }
+      }
+
+      if (audioUrl) {
+        const player = document.createElement("audio");
+        player.controls = true;
+        player.preload = "metadata";
+        player.src = audioUrl;
+        player.className = "generated-audio-player";
+        player.style.width = "100%";
+        output.appendChild(player);
 
         const download = document.createElement("a");
-        download.href = url;
-        download.download = "aidyvlo-audio." + (url.startsWith("blob:") ? "wav" : "mp3");
+        download.href = audioUrl;
+        download.download = "aidyvlo-audio." + (mime.includes("wav") ? "wav" : "mp3");
         download.textContent = "⬇ Download Audio";
         download.className = "audio-download";
         output.appendChild(download);
-      } else if (/\\.(mp4|webm)(\\?|$)/i.test(url)) {
-        element = document.createElement("video");
-        element.controls = true;
-        element.src = url;
-        element.style.maxWidth = "100%";
-        output.appendChild(element);
       } else {
-        element = document.createElement("img");
-        element.alt = "Generated image";
-        element.src = url;
-        element.style.maxWidth = "100%";
-        output.appendChild(element);
+        const message = document.createElement("p");
+        message.textContent = "Audio response received, but no playable audio data was found.";
+        output.appendChild(message);
       }
-    } else {
-      const pre = document.createElement("pre");
-      pre.textContent = JSON.stringify(data, null, 2);
-      output.appendChild(pre);
+      return;
     }
+
+    const imageUrl = data.image_url || data.url || data.result;
+    if (typeof imageUrl === "string" &&
+        (imageUrl.startsWith("https://") ||
+         imageUrl.startsWith("http://") ||
+         imageUrl.startsWith("data:image/"))) {
+      const image = document.createElement("img");
+      image.alt = "Generated image";
+      image.src = imageUrl;
+      image.style.maxWidth = "100%";
+      image.style.height = "auto";
+      output.appendChild(image);
+      return;
+    }
+
+    const pre = document.createElement("pre");
+    pre.textContent = "Media response received, but its output format was not recognized.";
+    output.appendChild(pre);
+  }
+
+  async function pollVideoUntilReady(taskId, output) {
+    const statusNode = output.querySelector("p");
+    for (let attempt = 0; attempt < 36; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      try {
+        const data = await callAI({
+          action: "video_status",
+          task_id: taskId
+        });
+
+        const status = String(data.status || "processing").toLowerCase();
+        const url = data.video_url || data.result_url;
+
+        if (url) {
+          output.replaceChildren();
+          const player = document.createElement("video");
+          player.controls = true;
+          player.playsInline = true;
+          player.preload = "metadata";
+          player.src = url;
+          player.style.width = "100%";
+          player.style.maxWidth = "100%";
+          output.appendChild(player);
+
+          const download = document.createElement("a");
+          download.href = url;
+          download.download = "aidyvlo-video.mp4";
+          download.textContent = "⬇ Download Video";
+          download.className = "audio-download";
+          output.appendChild(download);
+          return;
+        }
+
+        if (["failed", "error", "cancelled", "canceled"].includes(status)) {
+          if (statusNode) statusNode.textContent = "Video generation failed: " + status;
+          return;
+        }
+
+        if (statusNode) statusNode.textContent =
+          "Video is " + status + ". Checking again (" + (attempt + 1) + "/36)...";
+      } catch (error) {
+        if (statusNode) statusNode.textContent =
+          "Video is still processing. Status check will retry (" + (attempt + 1) + "/36).";
+      }
+    }
+
+    if (statusNode) statusNode.textContent =
+      "Video is taking longer than expected. Reopen this chat or retry status later.";
   }
 
   async function generateMedia(type) {
     const promptId = type + "-prompt";
     const resultId = type + "-result";
     const buttonId = type + "-btn";
-
     const prompt = $(promptId)?.value.trim();
 
     if (!prompt) {
-      return showMessage(
-        "app-message",
-        "Pehle " + type + " prompt likhein."
-      );
+      return showMessage("app-message", "Pehle " + type + " prompt likhein.");
     }
-
     if (busy) return;
 
     busy = true;
-
     setButtonBusy(buttonId, true, "Working...");
-
-    showMessage(
-      "app-message",
-      type + " request bheji ja rahi hai..."
-    );
+    showMessage("app-message", type + " request bheji ja rahi hai...");
 
     try {
-      const payload = {
-        action: type,
-        prompt
-      };
-
+      const payload = { action: type, prompt };
       if (type === "video") {
-        payload.duration =
-          $("video-duration")?.value || "5";
+        payload.duration = $("video-duration")?.value || "5";
       }
 
       const data = await callAI(payload);
-
       renderMediaResult(resultId, data, type);
-
       showMessage(
         "app-message",
-        type + " request complete."
+        type === "video"
+          ? "Video task started. Aidyvlo is checking its progress."
+          : type + " request complete."
       );
-
     } catch (error) {
-      showMessage(
-        "app-message",
-        type + " error: " + friendlyError(error)
-      );
-
+      showMessage("app-message", type + " error: " + friendlyError(error));
     } finally {
       busy = false;
       setButtonBusy(buttonId, false);
     }
   }
-  
+
   async function runTextTool(
     prompt,
     resultId,

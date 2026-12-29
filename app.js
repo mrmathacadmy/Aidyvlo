@@ -568,16 +568,39 @@
 
     try {
       const route = resolveChatRoute(prompt, chatMode);
-      const requestAction = route.action;
-      const routedPrompt = route.id === "chat" ? prompt : [
-        "AIDYVLO CHAT TASK ROUTER",
-        "Selected capability: " + route.name + " (" + route.id + ").",
+      const requestAction = route.action || "chat";
+      const previousContext = chatMessages
+        .slice(0, -1)
+        .slice(-8)
+        .map(item => ({
+          role: item.role === "assistant" ? "Assistant" : "User",
+          content: String(item.content || "").slice(0, 1800)
+        }))
+        .filter(item => item.content)
+        .map(item => item.role + ": " + item.content)
+        .join("\n\n");
+
+      const lowerPrompt = prompt.toLowerCase();
+      const managerSignals = [
+        /\\b(and then|also create|along with|end.to.end|complete project|full workflow|multiple tasks|coordinate|orchestrate)\\b/,
+        /(aur|saath mein|iske baad|poora project|ek saath|sabhi kaam|milakar|पूरा प्रोजेक्ट|साथ में|इसके बाद|एक साथ)/
+      ];
+      const managerMode = managerSignals.some(pattern => pattern.test(lowerPrompt));
+      const routedPrompt = [
+        "AIDYVLO UNIVERSAL ASSISTANT",
+        "Primary capability selected: " + route.name + " (" + route.id + ").",
         "Task-specific professional standard: " + route.standard,
         route.scopeRule || "",
         route.prefix || "",
-        "User request: " + prompt,
-        "Return the completed work in this chat. Do not claim external actions were performed unless confirmed."
-      ].filter(Boolean).join("\\n\\n");
+        managerMode
+          ? "AI MANAGER MODE: This request contains multiple related tasks. Break it into clear stages, complete all parts that this current AI response can genuinely complete, keep outputs consistent, and identify any stage that requires a separate tool, provider, user approval, or later action. Do not claim that other modules or external services were actually executed."
+          : "",
+        previousContext
+          ? "RECENT CONVERSATION CONTEXT (use only when relevant):\n" + previousContext
+          : "",
+        "CURRENT USER REQUEST:\n" + prompt,
+        "Return the useful result directly in this chat. Do not claim external actions were performed unless confirmed."
+      ].filter(Boolean).join("\n\n");
       const data = await callAI({
         action: requestAction,
         prompt: routedPrompt,

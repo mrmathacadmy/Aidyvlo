@@ -64,13 +64,28 @@
     growth:[["channel","Platform / channel","text"],["goal","Growth goal","select",["Reach","Engagement","Retention","Conversions"]],["metrics","Metrics / analytics","textarea"]]
   };
   // Read-only manifest for the Automation dashboard; it reports configuration, not provider health.
-  window.AIDYVLO_MODULE_MANIFEST = MODULES.map(module => ({
-    id: module.id,
-    name: module.name,
-    action: module.action,
-    hasInputProfile: Object.prototype.hasOwnProperty.call(MODULE_INPUT_PROFILES, module.id),
-    hasPrefix: typeof module.prefix === "string" && module.prefix.length > 0
-  }));
+  const MODULE_SPECIAL_INPUT_MODES = {
+    documents: "Document upload",
+    data: "Dataset upload",
+    doctor: "Transcript and context review",
+    social: "Platform and schedule draft form",
+    producer: "Content-pack planning form",
+    tester: "URL and manual QA form",
+    "creative-projects": "Production project manager"
+  };
+  // Describes the actual workspace controls; it does not imply an external integration is active.
+  window.AIDYVLO_MODULE_MANIFEST = MODULES.map(module => {
+    const hasStandardForm = Object.prototype.hasOwnProperty.call(MODULE_INPUT_PROFILES, module.id);
+    const specialInputMode = MODULE_SPECIAL_INPUT_MODES[module.id] || null;
+    return {
+      id: module.id,
+      name: module.name,
+      action: module.action,
+      hasInputProfile: hasStandardForm || (!!specialInputMode && module.id !== "creative-projects"),
+      inputMode: hasStandardForm ? "Guided task form" : specialInputMode || "Prompt only",
+      hasPrefix: typeof module.prefix === "string" && module.prefix.length > 0
+    };
+  });
   function renderModuleInputProfile(module,host) {
     const fields=MODULE_INPUT_PROFILES[module.id];if(!fields)return;
     const panel=document.createElement("section");panel.className="module-input-profile";

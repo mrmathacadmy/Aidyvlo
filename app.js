@@ -627,7 +627,14 @@
       const data = await callAI({
         action: requestAction,
         prompt: routedPrompt,
-        ...(requestAction === "video" ? { duration: "5" } : {})
+        ...(requestAction === "video" ? {
+          duration: $("video-duration")?.value || "5",
+          ratio: $("video-ratio")?.value || "16:9",
+          resolution: $("video-resolution")?.value || "720p"
+        } : {}),
+        ...(requestAction === "audio" ? {
+          speaker: $("audio-speaker")?.value || "ritu"
+        } : {})
       });
 
       const answer =
@@ -1086,6 +1093,11 @@
       const payload = { action: type, prompt };
       if (type === "video") {
         payload.duration = $("video-duration")?.value || "5";
+        payload.ratio = $("video-ratio")?.value || "16:9";
+        payload.resolution = $("video-resolution")?.value || "720p";
+      }
+      if (type === "audio") {
+        payload.speaker = $("audio-speaker")?.value || "ritu";
       }
 
       const data = await callAI(payload);

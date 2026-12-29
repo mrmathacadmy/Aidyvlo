@@ -1506,6 +1506,7 @@
       if(jobId) status.textContent+=" Job ID: "+String(jobId);
       out.appendChild(status);
     }
+    const outputText=String(data?.result??data?.reply??data?.text??data?.output??(url?"Media result URL: "+url:JSON.stringify(data,null,2)));
     if(typeof url==="string" && url) {
       let el;
       if(active.action==="video"){el=document.createElement("video");el.controls=true;}
@@ -1513,8 +1514,30 @@
       else {el=document.createElement("img");el.alt="Generated image";}
       el.src=url; el.style.maxWidth="100%"; out.appendChild(el);
     } else {
-      const pre=document.createElement("pre"); pre.textContent=escapeText(data?.result??data?.reply??data?.text??data?.output??JSON.stringify(data,null,2)); out.appendChild(pre);
+      const pre=document.createElement("pre"); pre.textContent=escapeText(outputText); out.appendChild(pre);
     }
+    const outputActions=document.createElement("div");outputActions.className="content-calendar-actions";
+    const copyOutput=document.createElement("button");copyOutput.type="button";copyOutput.className="secondary-btn";copyOutput.textContent="Copy result";
+    const outputStatus=document.createElement("span");outputStatus.className="module-action-note";outputStatus.setAttribute("aria-live","polite");
+    copyOutput.addEventListener("click",async()=>{
+      try{await navigator.clipboard.writeText(outputText);outputStatus.textContent="Result copied.";}
+      catch(error){outputStatus.textContent="Clipboard access unavailable. Select and copy the result manually.";}
+    });
+    const downloadText=document.createElement("button");downloadText.type="button";downloadText.className="secondary-btn";downloadText.textContent="Download result (.txt)";
+    downloadText.addEventListener("click",()=>{
+      const blob=new Blob([outputText],{type:"text/plain;charset=utf-8"});const objectUrl=URL.createObjectURL(blob);
+      const link=document.createElement("a");link.href=objectUrl;link.download="aidyvlo-"+String(active?.id||"module").replace(/[^a-z0-9-_]+/gi,"-")+"-result.txt";
+      document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+      outputStatus.textContent="Text file prepared on this device.";
+    });
+    const downloadJson=document.createElement("button");downloadJson.type="button";downloadJson.className="secondary-btn";downloadJson.textContent="Download data (.json)";
+    downloadJson.addEventListener("click",()=>{
+      const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json;charset=utf-8"});const objectUrl=URL.createObjectURL(blob);
+      const link=document.createElement("a");link.href=objectUrl;link.download="aidyvlo-"+String(active?.id||"module").replace(/[^a-z0-9-_]+/gi,"-")+"-result.json";
+      document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+      outputStatus.textContent="JSON file prepared on this device.";
+    });
+    outputActions.append(copyOutput,downloadText,downloadJson,outputStatus);out.appendChild(outputActions);
     if(active?.id==="producer" && activeOperation==="use") {
       const pack=String(data?.result??data?.reply??data?.text??data?.output??JSON.stringify(data,null,2));
       const handoff=document.createElement("section");

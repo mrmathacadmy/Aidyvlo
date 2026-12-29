@@ -633,7 +633,8 @@
           resolution: $("video-resolution")?.value || "720p"
         } : {}),
         ...(requestAction === "audio" ? {
-          speaker: $("audio-speaker")?.value || "ritu"
+          speaker: $("audio-speaker")?.value || "ritu",
+          language_code: $("audio-language")?.value || "hi-IN"
         } : {})
       });
 
@@ -1098,6 +1099,7 @@
       }
       if (type === "audio") {
         payload.speaker = $("audio-speaker")?.value || "ritu";
+        payload.language_code = $("audio-language")?.value || "hi-IN";
       }
 
       const data = await callAI(payload);

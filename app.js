@@ -14,6 +14,7 @@
   let chatMessages = [];
   let chatMode = "chat";
   let appLanguage = "en";
+  let replyLanguage = "auto";
 
   const $ = id => document.getElementById(id);
   const show = id => $(id)?.classList.remove("hidden");
@@ -154,6 +155,7 @@
     applySavedTheme();
     applySavedLanguage();
     $("app-language")?.addEventListener("change", event => setAppLanguage(event.target.value));
+    $("reply-language-select")?.addEventListener("change", event => { replyLanguage=event.target.value||"auto"; try{localStorage.setItem("aidyvlo_reply_language",replyLanguage);}catch(_){} });
     $("new-chat")?.addEventListener("click", newChat);
 
     $("menu-toggle")?.addEventListener("click", () =>
@@ -516,8 +518,22 @@
       "welcome-desc":"सवाल पूछें, विचार जानें या कुछ बनाना शुरू करें।"
     }
   };
+  const SUPPORTED_REPLY_LANGUAGES = "af am ar az be bg bn bs ca ceb co cs cy da de el en eo es et eu fa fi fil fr fy ga gd gl gu ha haw he hi hmn hr ht hu hy id ig is it ja jv ka kk km kn ko ku ky la lb lo lt lv mg mi mk ml mn mr ms mt my ne nl no ny pa pl ps pt ro ru rw si sk sl sn sd so sq sr st su sv sw ta te tg th tr uk ur uz vi xh yi yo zu ab ace ach ada ady agq ain ak ale alt an ang arc arn arp as ast av avk awa ay ba bal ban bar bas bax bbc bci bcl bem bew bez bfd bfq bfy bgc bho bik bin bjn bkm bla br brx bss bua bug byn cad car cch cgg ch chk chm cho chp chr chy ckb cop cr crh csb cu cv dak dar dav del den dgr dje doi dsb dua dyo dyu dzg ebu efi egy eka elx enm esu eve ewo fan fat ff fj fon fur gaa gag gan gez gil glk gn gom gor got grb grc gsw guc guz gv gwi hak haw hil hit hni ho hsb hsn hte hui iba ibb ido ik ilo inh io iu izh jam jbo jmc jpr jrb kaa kab kac kaj kam kaw kbd kcg kck kfo kg kgp kha kho ki kiu kj kk kkj kl kln kmb koi kok kos kpe krc kri krj krl kru ksb ksf ksh ku kum kv kw kx ky la lad lag lah lam lb lez lfn lg li lij liv lkt lmo lol loz lrc lt lu lua lui lun luo lus luy lzh mad maf mag mai mak man mas mde mdf men mer mfe mgh mgo mic min mk ml mn moh mos mr mtr mua mus mwl mwr mym myv mzn na nah nap naq nb nd nds ne new ng nia niu njo nl nmg nnh no nog non nov nqo nr nso nus nv nw ny nyn nyo nzi oc oj om or os osa ota pa pag pal pam pap pau pcd pdc pdt peo pfl phn pi pih pl pms pnt pon prg pro prs ps pt qu quc raj rap rar rgn rif rm rn ro roa rom root rtg ru rue rug rw rwk sa sah sam saq sas sat saz sbp sc scn sco sd se see seh sel ses sg sga sgs shi shn shu sid sigh si sjn sk skr sl sm sma smj smn sms sn so sog sr srn srr ss ssy st su suk sus sv sw syr szl ta tay te tem teo ter tet tg th ti tig tiv tk tkl tkr tl tlh tli tly tn to tog tpi tr trv ts tt tum tvl tw tyv udm ug uga uk umb und ur uz vai ve vec vep vi vls vmf vo vot vro vun wa wae wal war was wbp wo wuu xal xh xmf xog yao yap ybb yi yka yo yue za zap zbl zea zgh zh zu".split(/\s+/);
+  const LANGUAGE_VARIANTS = ["en-US","en-GB","en-IN","es-ES","es-MX","fr-FR","fr-CA","pt-BR","pt-PT","zh-CN","zh-TW","zh-HK","ar-EG","ar-SA","sw-KE","sw-TZ","de-DE","it-IT","nl-NL","ru-RU","ja-JP","ko-KR","hi-IN","bn-IN","ta-IN","te-IN","ur-PK","pa-IN","gu-IN","mr-IN","kn-IN","ml-IN","or-IN","as-IN","ne-NP","id-ID","ms-MY","fil-PH","vi-VN","th-TH","tr-TR","fa-IR","he-IL","uk-UA","pl-PL","ro-RO","el-GR","sv-SE","da-DK","fi-FI","no-NO","cs-CZ","hu-HU","sr-RS","hr-HR","bg-BG","af-ZA"];
+  function populateReplyLanguages() {
+    const select=$("reply-language-select");if(!select)return;
+    const display=new Intl.DisplayNames([appLanguage==="hi"?"hi":"en"],{type:"language"});
+    const codes=[...new Set([...SUPPORTED_REPLY_LANGUAGES,...LANGUAGE_VARIANTS])].sort();
+    select.replaceChildren();
+    const auto=document.createElement("option");auto.value="auto";auto.textContent=appLanguage==="hi"?"अपने-आप पहचानें":"Auto-detect";select.appendChild(auto);
+    codes.forEach(code=>{try{const option=document.createElement("option");option.value=code;option.textContent=display.of(code)||code;select.appendChild(option);}catch(_){}});
+    select.value=replyLanguage;
+    const count=select.options.length-1;
+    const countLabel=$("reply-language-count");if(countLabel)countLabel.textContent=count+"+ languages";
+  }
   function setAppLanguage(language) {
     appLanguage = language === "hi" ? "hi" : "en";
+    populateReplyLanguages();
     try { localStorage.setItem("aidyvlo_language", appLanguage); } catch (_) {}
     document.documentElement.lang = appLanguage;
     const t = UI_TEXT[appLanguage];
@@ -545,6 +561,8 @@
     let saved = "en";
     try { saved = localStorage.getItem("aidyvlo_language") || "en"; } catch (_) {}
     setAppLanguage(saved);
+    try { replyLanguage=localStorage.getItem("aidyvlo_reply_language")||"auto"; } catch (_) {}
+    populateReplyLanguages();
   }
 
   function openSettings() {
@@ -707,7 +725,8 @@
       ];
       const managerMode = managerSignals.some(pattern => pattern.test(lowerPrompt));
       const routedPrompt = [
-        "LANGUAGE RULE: Reply in the same language as the user’s current message. If they write in Hindi, answer in Hindi; if English, answer in English; if Hinglish or mixed language, respond naturally in the same mix. Do not translate the request unless asked.",
+        "LANGUAGE RULE: "+(replyLanguage==="auto"?"Detect the language of the user’s current message and reply naturally in that same language, including mixed-language/Hinglish.":("Reply in the language identified by BCP-47 code "+replyLanguage+". Preserve names, numbers and requested formatting."))+" Do not translate the request unless asked.",
+        activeConnectorForChat ? "CONNECTOR CONTEXT: The user selected "+activeConnectorForChat+". It is only added in the interface and is NOT authenticated. Do not claim to access, read, send, modify or publish anything through it. Ask the user to complete official authorization or provide non-sensitive exported content if needed." : "",
         "AIDYVLO UNIVERSAL ASSISTANT",
         "Primary capability selected: " + route.name + " (" + route.id + ").",
         "Task-specific professional standard: " + route.standard,
@@ -781,66 +800,76 @@
     }
   }
 
+  const CONNECTOR_STORAGE_KEY = "aidyvlo_added_connectors";
+  let activeConnectorForChat = "";
+  function getAddedConnectors() {
+    try { const value=JSON.parse(localStorage.getItem(CONNECTOR_STORAGE_KEY)||"[]"); return Array.isArray(value)?value:[]; }
+    catch (_) { return []; }
+  }
+  function saveAddedConnectors(items) {
+    try { localStorage.setItem(CONNECTOR_STORAGE_KEY,JSON.stringify(items)); } catch (_) {}
+  }
+  function useConnectorInChat(name) {
+    activeConnectorForChat=name;
+    hide("connectors-modal");
+    navigate("chat");
+    const input=$("chat-prompt");
+    if(input){input.value="Use "+name+" for this task: ";input.focus();}
+    showMessage("app-message",name+" added to your chat context. Account actions require its official connection to be configured.");
+  }
   function openConnectors() {
     const host = $("connector-list");
     if (!host) return;
     host.replaceChildren();
     const groups = [
-      {title:"Social & messaging",items:[
-        ["YouTube","Channels, videos and analytics"],["Instagram","Posts and Reels"],["Facebook Pages","Pages and community"],["TikTok","Short-form video"],["LinkedIn","Professional posts"],["X","Posts and updates"],["Pinterest","Pins and boards"],["Reddit","Communities and posts"],["WhatsApp Business","Customer messaging"],["Telegram","Bots and channels"],["Discord","Servers and community"],["Slack","Team messaging"]
-      ]},
-      {title:"Google & Microsoft",items:[
-        ["Google Drive","Files and folders"],["Gmail","Email"],["Google Calendar","Events and schedules"],["Google Docs","Documents"],["Google Sheets","Spreadsheets"],["Google Slides","Presentations"],["Google Analytics","Website analytics"],["Google Search Console","Search performance"],["Google Ads","Ad campaign reporting"],["Microsoft OneDrive","Cloud files"],["Outlook","Email and calendar"],["Microsoft Teams","Team collaboration"],["Excel","Spreadsheets"],["Word","Documents"]
-      ]},
-      {title:"Development & databases",items:[
-        ["GitLab","Repositories and CI"],["Bitbucket","Repositories"],["Firebase","App backend"],["PostgreSQL","Relational database"],["MySQL","Relational database"],["MongoDB","Document database"],["Vercel","Web deployment"],["Netlify","Web deployment"],["Cloudflare","DNS and edge services"],["WordPress","Website content"],["Webflow","Website builder"]
-      ]},
-      {title:"AI & media",items:[
-        ["OpenAI","AI models and tools"],["Anthropic Claude","AI assistant and API"],["Hugging Face","Models and datasets"],["ElevenLabs","Voice generation"],["Sarvam AI","Indian language AI and speech"],["Canva","Design and creative assets"],["Figma","Interface design"]
-      ]},
-      {title:"Business, commerce & payments",items:[
-        ["Shopify","Online store"],["WooCommerce","Online store"],["Stripe","Payments"],["PayPal","Payments"],["Google Merchant Center","Product listings"],["Meta Ads","Ad campaign reporting"],["HubSpot","CRM and marketing"],["Salesforce","CRM"],["Zoho","Business apps"]
-      ]},
-      {title:"Productivity & automation",items:[
-        ["Notion","Notes and knowledge base"],["Trello","Boards and tasks"],["Asana","Project management"],["Jira","Issue tracking"],["Linear","Product development"],["Zapier","Workflow automation"],["Make","Workflow automation"],["n8n","Workflow automation"],["Zoom","Meetings"],["Google Meet","Meetings"]
-      ]}
+      {title:"Social & messaging",items:[["YouTube","Channels, videos and analytics"],["Instagram","Posts and Reels"],["Facebook Pages","Pages and community"],["TikTok","Short-form video"],["LinkedIn","Professional posts"],["X","Posts and updates"],["Pinterest","Pins and boards"],["Reddit","Communities and posts"],["WhatsApp Business","Customer messaging"],["Telegram","Bots and channels"],["Discord","Servers and community"],["Slack","Team messaging"]]},
+      {title:"Google & Microsoft",items:[["Google Drive","Files and folders"],["Gmail","Email"],["Google Calendar","Events and schedules"],["Google Docs","Documents"],["Google Sheets","Spreadsheets"],["Google Slides","Presentations"],["Google Analytics","Website analytics"],["Google Search Console","Search performance"],["Google Ads","Ad campaign reporting"],["Microsoft OneDrive","Cloud files"],["Outlook","Email and calendar"],["Microsoft Teams","Team collaboration"],["Excel","Spreadsheets"],["Word","Documents"]]},
+      {title:"Development & databases",items:[["GitLab","Repositories and CI"],["Bitbucket","Repositories"],["Firebase","App backend"],["PostgreSQL","Relational database"],["MySQL","Relational database"],["MongoDB","Document database"],["Vercel","Web deployment"],["Netlify","Web deployment"],["Cloudflare","DNS and edge services"],["WordPress","Website content"],["Webflow","Website builder"]]},
+      {title:"AI & media",items:[["OpenAI","AI models and tools"],["Anthropic Claude","AI assistant and API"],["Hugging Face","Models and datasets"],["ElevenLabs","Voice generation"],["Sarvam AI","Indian language AI and speech"],["Canva","Design and creative assets"],["Figma","Interface design"]]},
+      {title:"Business, commerce & payments",items:[["Shopify","Online store"],["WooCommerce","Online store"],["Stripe","Payments"],["PayPal","Payments"],["Google Merchant Center","Product listings"],["Meta Ads","Ad campaign reporting"],["HubSpot","CRM and marketing"],["Salesforce","CRM"],["Zoho","Business apps"]]},
+      {title:"Productivity & automation",items:[["Notion","Notes and knowledge base"],["Trello","Boards and tasks"],["Asana","Project management"],["Jira","Issue tracking"],["Linear","Product development"],["Zapier","Workflow automation"],["Make","Workflow automation"],["n8n","Workflow automation"],["Zoom","Meetings"],["Google Meet","Meetings"]]}
     ];
-    const search=document.createElement("input");
-    search.type="search";search.id="connector-search";search.placeholder="Search 70+ connectors...";search.setAttribute("aria-label","Search connectors");
-    search.className="connector-search";
-    host.appendChild(search);
+    const added=getAddedConnectors();
+    const addedSection=document.createElement("section");addedSection.className="connector-group";
+    const addedHeading=document.createElement("h3");addedHeading.textContent="Added connectors ("+added.length+")";addedSection.appendChild(addedHeading);
+    if(!added.length){const empty=document.createElement("p");empty.className="muted";empty.textContent="Your added connectors will appear here.";addedSection.appendChild(empty);}
+    added.forEach(item=>{
+      const row=document.createElement("div");row.className="connector-option connector-added";
+      const info=document.createElement("div");const title=document.createElement("strong");title.textContent=item.name;
+      const status=document.createElement("small");status.className="connector-state";status.textContent="Added · Setup required (not connected)";
+      info.append(title,status);
+      const actions=document.createElement("div");actions.className="connector-actions";
+      const use=document.createElement("button");use.type="button";use.className="connector-use";use.textContent="Use in chat";use.addEventListener("click",()=>useConnectorInChat(item.name));
+      const remove=document.createElement("button");remove.type="button";remove.className="connector-remove";remove.textContent="Remove";remove.addEventListener("click",()=>{saveAddedConnectors(getAddedConnectors().filter(x=>x.name!==item.name));openConnectors();});
+      actions.append(use,remove);row.append(info,actions);addedSection.appendChild(row);
+    });
+    host.appendChild(addedSection);
+    const search=document.createElement("input");search.type="search";search.id="connector-search";search.placeholder="Search connectors...";search.setAttribute("aria-label","Search connectors");search.className="connector-search";host.appendChild(search);
     const catalog=document.createElement("div");catalog.className="connector-catalog";host.appendChild(catalog);
     const render=()=>{
-      catalog.replaceChildren();
-      const query=search.value.trim().toLowerCase();
-      let shown=0;
+      catalog.replaceChildren();const query=search.value.trim().toLowerCase();let shown=0;
       groups.forEach(group=>{
         const items=group.items.filter(([name,desc])=>(name+" "+desc).toLowerCase().includes(query));
         if(!items.length)return;
         const section=document.createElement("section");section.className="connector-group";
         const heading=document.createElement("h3");heading.textContent=group.title;section.appendChild(heading);
         const grid=document.createElement("div");grid.className="connector-grid";
-        items.forEach(([name,description,label])=>{
-          shown++;
-          const card=document.createElement("article");card.className="connector-option";
+        items.forEach(([name,description])=>{
+          shown++;const card=document.createElement("article");card.className="connector-option";
           const title=document.createElement("strong");title.textContent=name;
           const detail=document.createElement("small");detail.textContent=description;
           const status=document.createElement("small");status.className="connector-state";
-          status.textContent="Not connected · Setup required";
-          card.append(title,detail,status);
-          card.setAttribute("role","button");card.tabIndex=0;
-          const explain=()=>showMessage("app-message",name+" is not connected yet. This directory entry is informational only. Official OAuth/API credentials, callback URL, permission scopes and a connection test must be configured before it can work.");
-          card.addEventListener("click",explain);card.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();explain();}});
-          grid.appendChild(card);
+          const isAdded=added.some(x=>x.name===name);
+          status.textContent=isAdded?"Added · Setup required":"Not added";
+          const add=document.createElement("button");add.type="button";add.className="connector-add";add.textContent=isAdded?"✓ Added":"＋ Add";add.disabled=isAdded;
+          add.addEventListener("click",()=>{const current=getAddedConnectors();if(!current.some(x=>x.name===name)){current.push({name,addedAt:new Date().toISOString(),status:"setup_required"});saveAddedConnectors(current);}openConnectors();});
+          card.append(title,detail,status,add);grid.appendChild(card);
         });
         section.appendChild(grid);catalog.appendChild(section);
       });
       if(!shown){const empty=document.createElement("p");empty.className="muted";empty.textContent="No matching connector. Try another name.";catalog.appendChild(empty);}
     };
-    search.addEventListener("input",render);
-    render();
-    show("connectors-modal");
-    search.focus();
+    search.addEventListener("input",render);render();show("connectors-modal");search.focus();
   }
 
   function renderMessages() {

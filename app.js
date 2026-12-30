@@ -786,13 +786,6 @@
     if (!host) return;
     host.replaceChildren();
     const groups = [
-      {title:"Already used in our projects",items:[
-        ["GitHub","Code repository and deployment workflow","Project used"],
-        ["Supabase","Database, authentication and Edge Functions","Project used"],
-        ["MeshAPI","AI model and media API provider","Project used"],
-        ["Google Gemini","AI model provider","Project setup worked on"],
-        ["Razorpay","Payment gateway test integration","Test setup worked on"]
-      ]},
       {title:"Social & messaging",items:[
         ["YouTube","Channels, videos and analytics"],["Instagram","Posts and Reels"],["Facebook Pages","Pages and community"],["TikTok","Short-form video"],["LinkedIn","Professional posts"],["X","Posts and updates"],["Pinterest","Pins and boards"],["Reddit","Communities and posts"],["WhatsApp Business","Customer messaging"],["Telegram","Bots and channels"],["Discord","Servers and community"],["Slack","Team messaging"]
       ]},
@@ -803,16 +796,15 @@
         ["GitLab","Repositories and CI"],["Bitbucket","Repositories"],["Firebase","App backend"],["PostgreSQL","Relational database"],["MySQL","Relational database"],["MongoDB","Document database"],["Vercel","Web deployment"],["Netlify","Web deployment"],["Cloudflare","DNS and edge services"],["WordPress","Website content"],["Webflow","Website builder"]
       ]},
       {title:"AI & media",items:[
-        ["OpenAI","AI models and tools"],["Anthropic Claude","AI assistant and API"],["Hugging Face","Models and datasets"],["ElevenLabs","Voice generation"],["Sarvam AI","Indian language AI and speech"],["Canva","Design and creative assets"],["Figma","Interface design"],["MeshAPI","AI model gateway"]
+        ["OpenAI","AI models and tools"],["Anthropic Claude","AI assistant and API"],["Hugging Face","Models and datasets"],["ElevenLabs","Voice generation"],["Sarvam AI","Indian language AI and speech"],["Canva","Design and creative assets"],["Figma","Interface design"]
       ]},
       {title:"Business, commerce & payments",items:[
-        ["Shopify","Online store"],["WooCommerce","Online store"],["Razorpay","Payments"],["Stripe","Payments"],["PayPal","Payments"],["Google Merchant Center","Product listings"],["Meta Ads","Ad campaign reporting"],["HubSpot","CRM and marketing"],["Salesforce","CRM"],["Zoho","Business apps"]
+        ["Shopify","Online store"],["WooCommerce","Online store"],["Stripe","Payments"],["PayPal","Payments"],["Google Merchant Center","Product listings"],["Meta Ads","Ad campaign reporting"],["HubSpot","CRM and marketing"],["Salesforce","CRM"],["Zoho","Business apps"]
       ]},
       {title:"Productivity & automation",items:[
         ["Notion","Notes and knowledge base"],["Trello","Boards and tasks"],["Asana","Project management"],["Jira","Issue tracking"],["Linear","Product development"],["Zapier","Workflow automation"],["Make","Workflow automation"],["n8n","Workflow automation"],["Zoom","Meetings"],["Google Meet","Meetings"]
       ]}
     ];
-    const used = new Set(["GitHub","Supabase","MeshAPI","Google Gemini","Razorpay"]);
     const search=document.createElement("input");
     search.type="search";search.id="connector-search";search.placeholder="Search 70+ connectors...";search.setAttribute("aria-label","Search connectors");
     search.className="connector-search";
@@ -834,7 +826,7 @@
           const title=document.createElement("strong");title.textContent=name;
           const detail=document.createElement("small");detail.textContent=description;
           const status=document.createElement("small");status.className="connector-state";
-          status.textContent=used.has(name)?"Project reference only · Not connected · Setup required":"Not connected · Setup required";
+          status.textContent="Not connected · Setup required";
           card.append(title,detail,status);
           card.setAttribute("role","button");card.tabIndex=0;\n          const explain=()=>showMessage("app-message",name+" is not connected yet. This directory entry is informational only. Official OAuth/API credentials, callback URL, permission scopes and a connection test must be configured before it can work.");\n          card.addEventListener("click",explain);card.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();explain();}});\n          grid.appendChild(card);
         });

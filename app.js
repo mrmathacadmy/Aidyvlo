@@ -13,6 +13,7 @@
   let activeChatId = null;
   let chatMessages = [];
   let chatMode = "chat";
+  let appLanguage = "en";
 
   const $ = id => document.getElementById(id);
   const show = id => $(id)?.classList.remove("hidden");
@@ -151,6 +152,8 @@
     });
     $("settings-logout")?.addEventListener("click", handleLogout);
     applySavedTheme();
+    applySavedLanguage();
+    $("app-language")?.addEventListener("change", event => setAppLanguage(event.target.value));
     $("new-chat")?.addEventListener("click", newChat);
 
     $("menu-toggle")?.addEventListener("click", () =>
@@ -490,8 +493,63 @@
     return data;
   }
 
+
+  const UI_TEXT = {
+    en: {
+      "login-tab":"Login","signup-tab":"Create account","settings-title":"Settings",
+      "settings-desc":"Manage your Aidyvlo preferences.","theme":"Theme",
+      "theme-desc":"Choose your workspace appearance","app-language":"App language",
+      "app-language-desc":"Choose the interface language","reply-language":"Reply language",
+      "reply-language-desc":"Automatically match the language you use in each message",
+      "connectors-title":"Connectors","connectors-desc":"Browse and search the connector directory.",
+      "chat-placeholder":"Message Aidyvlo...","welcome-title":"What can I help you create?",
+      "welcome-desc":"Ask a question, explore an idea or start creating."
+    },
+    hi: {
+      "login-tab":"लॉगिन","signup-tab":"खाता बनाएँ","settings-title":"सेटिंग्स",
+      "settings-desc":"Aidyvlo की प्राथमिकताएँ बदलें।","theme":"थीम",
+      "theme-desc":"वर्कस्पेस का रूप चुनें","app-language":"ऐप की भाषा",
+      "app-language-desc":"इंटरफ़ेस की भाषा चुनें","reply-language":"जवाब की भाषा",
+      "reply-language-desc":"हर संदेश में इस्तेमाल की गई भाषा में अपने-आप जवाब पाएँ",
+      "connectors-title":"कनेक्टर्स","connectors-desc":"कनेक्टर सूची खोजें और देखें।",
+      "chat-placeholder":"Aidyvlo को संदेश लिखें...","welcome-title":"मैं आपके लिए क्या बना सकता हूँ?",
+      "welcome-desc":"सवाल पूछें, विचार जानें या कुछ बनाना शुरू करें।"
+    }
+  };
+  function setAppLanguage(language) {
+    appLanguage = language === "hi" ? "hi" : "en";
+    try { localStorage.setItem("aidyvlo_language", appLanguage); } catch (_) {}
+    document.documentElement.lang = appLanguage;
+    const t = UI_TEXT[appLanguage];
+    setText("login-tab", t["login-tab"]);
+    setText("signup-tab", t["signup-tab"]);
+    setText("settings-title", t["settings-title"]);
+    const settingsDesc = document.querySelector("#settings-title + p");
+    if (settingsDesc) settingsDesc.textContent = t["settings-desc"];
+    const settingsRows = document.querySelectorAll("#settings-modal .settings-row");
+    if (settingsRows[0]) { settingsRows[0].querySelector("strong").textContent=t["app-language"]; settingsRows[0].querySelector("small").textContent=t["app-language-desc"]; }
+    if (settingsRows[1]) { settingsRows[1].querySelector("strong").textContent=t["reply-language"]; settingsRows[1].querySelector("small").textContent=t["reply-language-desc"]; }
+    if (settingsRows[2]) { settingsRows[2].querySelector("strong").textContent=t["theme"]; settingsRows[2].querySelector("small").textContent=t["theme-desc"]; }
+    setText("connectors-title", t["connectors-title"]);
+    const connectorDesc = document.querySelector("#connectors-title + p");
+    if (connectorDesc) connectorDesc.textContent = t["connectors-desc"];
+    if ($("chat-prompt")) $("chat-prompt").placeholder = t["chat-placeholder"];
+    const welcomeTitle = document.querySelector("#chat-welcome h1");
+    const welcomeDesc = document.querySelector("#chat-welcome > p");
+    if (welcomeTitle) welcomeTitle.textContent = t["welcome-title"];
+    if (welcomeDesc) welcomeDesc.textContent = t["welcome-desc"];
+    if ($("app-language")) $("app-language").value = appLanguage;
+    setAuthMode(authMode);
+  }
+  function applySavedLanguage() {
+    let saved = "en";
+    try { saved = localStorage.getItem("aidyvlo_language") || "en"; } catch (_) {}
+    setAppLanguage(saved);
+  }
+
   function openSettings() {
     if (!currentUser) return;
+    if ($("app-language")) $("app-language").value = appLanguage;
     setText("settings-email", currentUser.email || "");
     setText("settings-credits", $("credits")?.textContent || "—");
     show("settings-modal");
@@ -649,6 +707,7 @@
       ];
       const managerMode = managerSignals.some(pattern => pattern.test(lowerPrompt));
       const routedPrompt = [
+        "LANGUAGE RULE: Reply in the same language as the user’s current message. If they write in Hindi, answer in Hindi; if English, answer in English; if Hinglish or mixed language, respond naturally in the same mix. Do not translate the request unless asked.",
         "AIDYVLO UNIVERSAL ASSISTANT",
         "Primary capability selected: " + route.name + " (" + route.id + ").",
         "Task-specific professional standard: " + route.standard,
@@ -775,9 +834,9 @@
           const title=document.createElement("strong");title.textContent=name;
           const detail=document.createElement("small");detail.textContent=description;
           const status=document.createElement("small");status.className="connector-state";
-          status.textContent=used.has(name)?"Previously used in project · Website OAuth connector not configured":"Available in catalog · Setup required";
+          status.textContent=used.has(name)?"Project reference only · Not connected · Setup required":"Not connected · Setup required";
           card.append(title,detail,status);
-          grid.appendChild(card);
+          card.setAttribute("role","button");card.tabIndex=0;\n          const explain=()=>showMessage("app-message",name+" is not connected yet. This directory entry is informational only. Official OAuth/API credentials, callback URL, permission scopes and a connection test must be configured before it can work.");\n          card.addEventListener("click",explain);card.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();explain();}});\n          grid.appendChild(card);
         });
         section.appendChild(grid);catalog.appendChild(section);
       });

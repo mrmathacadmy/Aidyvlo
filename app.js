@@ -828,7 +828,10 @@
           const status=document.createElement("small");status.className="connector-state";
           status.textContent="Not connected · Setup required";
           card.append(title,detail,status);
-          card.setAttribute("role","button");card.tabIndex=0;\n          const explain=()=>showMessage("app-message",name+" is not connected yet. This directory entry is informational only. Official OAuth/API credentials, callback URL, permission scopes and a connection test must be configured before it can work.");\n          card.addEventListener("click",explain);card.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();explain();}});\n          grid.appendChild(card);
+          card.setAttribute("role","button");card.tabIndex=0;
+          const explain=()=>showMessage("app-message",name+" is not connected yet. This directory entry is informational only. Official OAuth/API credentials, callback URL, permission scopes and a connection test must be configured before it can work.");
+          card.addEventListener("click",explain);card.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();explain();}});
+          grid.appendChild(card);
         });
         section.appendChild(grid);catalog.appendChild(section);
       });

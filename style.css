@@ -187,3 +187,12 @@ body[data-theme="dark"] .show-pass{background:#29263d;color:#d9ccff;border-color
 body[data-theme="dark"] .settings-logout{background:#351f27;border-color:#74414b;color:#ffb9c2}
 body[data-theme="dark"] .connector-option{background:#252437;color:var(--text);border-color:var(--line)}
 body[data-theme="dark"] .connector-search{background:#252437}
+
+/* Connector add/selection controls */
+.connector-option{position:relative;display:flex;flex-direction:column;gap:7px}
+.connector-add,.connector-use,.connector-remove{border:1px solid var(--line,#ddd);border-radius:9px;padding:8px 12px;background:var(--surface,#fff);color:inherit;font-weight:600;cursor:pointer}
+.connector-add{align-self:flex-start}.connector-add:disabled{opacity:.65;cursor:default}
+.connector-added{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;margin:8px 0}
+.connector-added>div:first-child{display:flex;flex-direction:column;gap:5px}
+.connector-actions{display:flex;gap:7px;flex-wrap:wrap}.connector-use{background:var(--accent,#6558d3);color:#fff}
+.connector-remove{color:var(--muted,#777)}.language-count{opacity:.75;font-size:12px}

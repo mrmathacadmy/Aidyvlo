@@ -139,7 +139,18 @@
     });
 
     $("auth-form")?.addEventListener("submit", handleAuth);
-    $("logout")?.addEventListener("click", handleLogout);
+    $("settings-open")?.addEventListener("click", openSettings);
+    $("settings-close")?.addEventListener("click", closeSettings);
+    $("settings-modal")?.addEventListener("click", event => {
+      if (event.target === $("settings-modal")) closeSettings();
+    });
+    $("theme-dark")?.addEventListener("click", () => setTheme("dark"));
+    $("theme-light")?.addEventListener("click", () => setTheme("light"));
+    $("recharge-credits")?.addEventListener("click", () => {
+      showMessage("settings-message", "Credit recharge checkout abhi setup nahi hai. Paid recharge ko guardian/authorized account ke through enable karna hoga.");
+    });
+    $("settings-logout")?.addEventListener("click", handleLogout);
+    applySavedTheme();
     $("new-chat")?.addEventListener("click", newChat);
 
     $("menu-toggle")?.addEventListener("click", () =>
@@ -471,11 +482,38 @@
 
     if (data.balance !== undefined) {
       setText("credits", data.balance);
+      setText("settings-credits", data.balance);
     } else {
       loadCredits();
     }
 
     return data;
+  }
+
+  function openSettings() {
+    if (!currentUser) return;
+    setText("settings-email", currentUser.email || "");
+    setText("settings-credits", $("credits")?.textContent || "—");
+    show("settings-modal");
+  }
+
+  function closeSettings() {
+    hide("settings-modal");
+    showMessage("settings-message", "");
+  }
+
+  function setTheme(theme) {
+    const selected = theme === "dark" ? "dark" : "light";
+    document.body.dataset.theme = selected;
+    try { localStorage.setItem("aidyvlo_theme", selected); } catch (_) {}
+    $("theme-dark")?.classList.toggle("active", selected === "dark");
+    $("theme-light")?.classList.toggle("active", selected === "light");
+  }
+
+  function applySavedTheme() {
+    let saved = "light";
+    try { saved = localStorage.getItem("aidyvlo_theme") || "light"; } catch (_) {}
+    setTheme(saved);
   }
 
   async function loadCredits() {
@@ -491,6 +529,7 @@
       if (error) throw error;
 
       setText("credits", data?.balance ?? 0);
+      setText("settings-credits", data?.balance ?? 0);
     } catch (error) {
       console.error("Credits load error:", error);
     }

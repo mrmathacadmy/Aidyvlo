@@ -523,7 +523,7 @@
       ["producer", /\b(daily content|content pack|content production|creator pack)\b/, ["कंटेंट पैक", "डेली कंटेंट", "वीडियो पैकेज"]],
       ["video", /\b(video|reel|shorts|clip|animation|film|movie)\b/, ["वीडियो", "रील", "शॉर्ट्स", "एनिमेशन", "फिल्म"]],
       ["image", /\b(image|picture|photo|poster|logo|illustration|draw)\b/, ["इमेज", "तस्वीर", "फोटो", "पोस्टर", "लोगो", "चित्र"]],
-      ["audio", /\b(audio|voice|speech|narration|voiceover|song|music|podcast)\b/, ["ऑडियो", "आवाज", "वॉइस", "गाना", "गीत", "संगीत", "पॉडकास्ट"]],
+      ["audio", /\b(audio|voice|speech|narration|voiceover)\b/, ["ऑडियो", "आवाज", "वॉइस", "बोलकर सुनाओ"]],
       ["code", /\b(code|coding|website|web app|app|game|html|css|javascript|python|bug|debug|build|develop)\b/, ["कोड", "कोडिंग", "वेबसाइट", "ऐप", "गेम", "बग ठीक"]],
       ["documents", /\b(document|pdf|summari[sz]e|extract|compare file|report)\b/, ["दस्तावेज", "पीडीएफ", "सारांश", "रिपोर्ट"]],
       ["data", /\b(data|dataset|csv|spreadsheet|excel|analytics|chart|graph)\b/, ["डेटा", "एक्सेल", "चार्ट", "ग्राफ", "विश्लेषण"]],

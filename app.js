@@ -503,7 +503,7 @@
       "login-tab":"Login","signup-tab":"Create account","settings-title":"Settings",
       "settings-desc":"Manage your Aidyvlo preferences.","theme":"Theme",
       "theme-desc":"Choose your workspace appearance","app-language":"App language",
-      "app-language-desc":"Choose the interface language","reply-language":"Reply language",
+      "app-language-desc":"Choose the interface language","input-language":"Input language","input-language-desc":"Choose the language you type or speak","reply-language":"Reply language",
       "reply-language-desc":"Automatically match the language you use in each message",
       "connectors-title":"Connectors","connectors-desc":"Browse and search the connector directory.",
       "chat-placeholder":"Message Aidyvlo...","welcome-title":"What can I help you create?",
@@ -513,7 +513,7 @@
       "login-tab":"लॉगिन","signup-tab":"खाता बनाएँ","settings-title":"सेटिंग्स",
       "settings-desc":"Aidyvlo की प्राथमिकताएँ बदलें।","theme":"थीम",
       "theme-desc":"वर्कस्पेस का रूप चुनें","app-language":"ऐप की भाषा",
-      "app-language-desc":"इंटरफ़ेस की भाषा चुनें","reply-language":"जवाब की भाषा",
+      "app-language-desc":"इंटरफ़ेस की भाषा चुनें","input-language":"इनपुट भाषा","input-language-desc":"जिस भाषा में आप लिखते या बोलते हैं उसे चुनें","reply-language":"जवाब की भाषा",
       "reply-language-desc":"हर संदेश में इस्तेमाल की गई भाषा में अपने-आप जवाब पाएँ",
       "connectors-title":"कनेक्टर्स","connectors-desc":"कनेक्टर सूची खोजें और देखें।",
       "chat-placeholder":"Aidyvlo को संदेश लिखें...","welcome-title":"मैं आपके लिए क्या बना सकता हूँ?",
@@ -535,7 +535,7 @@
   function populateReplyLanguages() {
     fillLanguageSelect($("reply-language-select"),replyLanguage);
     fillLanguageSelect($("input-language-select"),inputLanguage);
-    const countLabel=$("reply-language-count");if(countLabel)countLabel.textContent=(SUPPORTED_REPLY_LANGUAGES.length+LANGUAGE_VARIANTS.length)+"+ language codes";
+    const countLabel=$("reply-language-count");if(countLabel)countLabel.textContent=new Set([...SUPPORTED_REPLY_LANGUAGES,...LANGUAGE_VARIANTS]).size+" language codes listed";
   }
   function setAppLanguage(language) {
     appLanguage = language === "hi" ? "hi" : "en";
@@ -550,8 +550,9 @@
     if (settingsDesc) settingsDesc.textContent = t["settings-desc"];
     const settingsRows = document.querySelectorAll("#settings-modal .settings-row");
     if (settingsRows[0]) { settingsRows[0].querySelector("strong").textContent=t["app-language"]; settingsRows[0].querySelector("small").textContent=t["app-language-desc"]; }
-    if (settingsRows[1]) { settingsRows[1].querySelector("strong").textContent=t["reply-language"]; settingsRows[1].querySelector("small").textContent=t["reply-language-desc"]; }
-    if (settingsRows[2]) { settingsRows[2].querySelector("strong").textContent=t["theme"]; settingsRows[2].querySelector("small").textContent=t["theme-desc"]; }
+    if (settingsRows[1]) { settingsRows[1].querySelector("strong").textContent=t["input-language"]; settingsRows[1].querySelector("small").textContent=t["input-language-desc"]; }
+    if (settingsRows[2]) { settingsRows[2].querySelector("strong").textContent=t["reply-language"]; settingsRows[2].querySelector("small").textContent=t["reply-language-desc"]; }
+    if (settingsRows[3]) { settingsRows[3].querySelector("strong").textContent=t["theme"]; settingsRows[3].querySelector("small").textContent=t["theme-desc"]; }
     setText("connectors-title", t["connectors-title"]);
     const connectorDesc = document.querySelector("#connectors-title + p");
     if (connectorDesc) connectorDesc.textContent = t["connectors-desc"];

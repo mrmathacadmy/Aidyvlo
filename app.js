@@ -15,6 +15,7 @@
   let chatMode = "chat";
   let appLanguage = "en";
   let replyLanguage = "auto";
+  let inputLanguage = "auto";
 
   const $ = id => document.getElementById(id);
   const show = id => $(id)?.classList.remove("hidden");
@@ -156,6 +157,7 @@
     applySavedLanguage();
     $("app-language")?.addEventListener("change", event => setAppLanguage(event.target.value));
     $("reply-language-select")?.addEventListener("change", event => { replyLanguage=event.target.value||"auto"; try{localStorage.setItem("aidyvlo_reply_language",replyLanguage);}catch(_){} });
+    $("input-language-select")?.addEventListener("change", event => { inputLanguage=event.target.value||"auto"; try{localStorage.setItem("aidyvlo_input_language",inputLanguage);}catch(_){} });
     $("new-chat")?.addEventListener("click", newChat);
 
     $("menu-toggle")?.addEventListener("click", () =>
@@ -520,16 +522,20 @@
   };
   const SUPPORTED_REPLY_LANGUAGES = "af am ar az be bg bn bs ca ceb co cs cy da de el en eo es et eu fa fi fil fr fy ga gd gl gu ha haw he hi hmn hr ht hu hy id ig is it ja jv ka kk km kn ko ku ky la lb lo lt lv mg mi mk ml mn mr ms mt my ne nl no ny pa pl ps pt ro ru rw si sk sl sn sd so sq sr st su sv sw ta te tg th tr uk ur uz vi xh yi yo zu ab ace ach ada ady agq ain ak ale alt an ang arc arn arp as ast av avk awa ay ba bal ban bar bas bax bbc bci bcl bem bew bez bfd bfq bfy bgc bho bik bin bjn bkm bla br brx bss bua bug byn cad car cch cgg ch chk chm cho chp chr chy ckb cop cr crh csb cu cv dak dar dav del den dgr dje doi dsb dua dyo dyu dzg ebu efi egy eka elx enm esu eve ewo fan fat ff fj fon fur gaa gag gan gez gil glk gn gom gor got grb grc gsw guc guz gv gwi hak haw hil hit hni ho hsb hsn hte hui iba ibb ido ik ilo inh io iu izh jam jbo jmc jpr jrb kaa kab kac kaj kam kaw kbd kcg kck kfo kg kgp kha kho ki kiu kj kk kkj kl kln kmb koi kok kos kpe krc kri krj krl kru ksb ksf ksh ku kum kv kw kx ky la lad lag lah lam lb lez lfn lg li lij liv lkt lmo lol loz lrc lt lu lua lui lun luo lus luy lzh mad maf mag mai mak man mas mde mdf men mer mfe mgh mgo mic min mk ml mn moh mos mr mtr mua mus mwl mwr mym myv mzn na nah nap naq nb nd nds ne new ng nia niu njo nl nmg nnh no nog non nov nqo nr nso nus nv nw ny nyn nyo nzi oc oj om or os osa ota pa pag pal pam pap pau pcd pdc pdt peo pfl phn pi pih pl pms pnt pon prg pro prs ps pt qu quc raj rap rar rgn rif rm rn ro roa rom root rtg ru rue rug rw rwk sa sah sam saq sas sat saz sbp sc scn sco sd se see seh sel ses sg sga sgs shi shn shu sid sigh si sjn sk skr sl sm sma smj smn sms sn so sog sr srn srr ss ssy st su suk sus sv sw syr szl ta tay te tem teo ter tet tg th ti tig tiv tk tkl tkr tl tlh tli tly tn to tog tpi tr trv ts tt tum tvl tw tyv udm ug uga uk umb und ur uz vai ve vec vep vi vls vmf vo vot vro vun wa wae wal war was wbp wo wuu xal xh xmf xog yao yap ybb yi yka yo yue za zap zbl zea zgh zh zu".split(/\s+/);
   const LANGUAGE_VARIANTS = ["en-US","en-GB","en-IN","es-ES","es-MX","fr-FR","fr-CA","pt-BR","pt-PT","zh-CN","zh-TW","zh-HK","ar-EG","ar-SA","sw-KE","sw-TZ","de-DE","it-IT","nl-NL","ru-RU","ja-JP","ko-KR","hi-IN","bn-IN","ta-IN","te-IN","ur-PK","pa-IN","gu-IN","mr-IN","kn-IN","ml-IN","or-IN","as-IN","ne-NP","id-ID","ms-MY","fil-PH","vi-VN","th-TH","tr-TR","fa-IR","he-IL","uk-UA","pl-PL","ro-RO","el-GR","sv-SE","da-DK","fi-FI","no-NO","cs-CZ","hu-HU","sr-RS","hr-HR","bg-BG","af-ZA"];
-  function populateReplyLanguages() {
-    const select=$("reply-language-select");if(!select)return;
+  function fillLanguageSelect(select, selectedValue) {
+    if(!select)return;
     const display=new Intl.DisplayNames([appLanguage==="hi"?"hi":"en"],{type:"language"});
     const codes=[...new Set([...SUPPORTED_REPLY_LANGUAGES,...LANGUAGE_VARIANTS])].sort();
     select.replaceChildren();
     const auto=document.createElement("option");auto.value="auto";auto.textContent=appLanguage==="hi"?"अपने-आप पहचानें":"Auto-detect";select.appendChild(auto);
-    codes.forEach(code=>{try{const option=document.createElement("option");option.value=code;option.textContent=display.of(code)||code;select.appendChild(option);}catch(_){}});
-    select.value=replyLanguage;
-    const count=select.options.length-1;
-    const countLabel=$("reply-language-count");if(countLabel)countLabel.textContent=count+"+ languages";
+    codes.forEach(code=>{try{const option=document.createElement("option");option.value=code;option.textContent=(display.of(code)||code)+" ("+code+")";select.appendChild(option);}catch(_){}});
+    select.value=selectedValue;
+    if(select.value!==selectedValue)select.value="auto";
+  }
+  function populateReplyLanguages() {
+    fillLanguageSelect($("reply-language-select"),replyLanguage);
+    fillLanguageSelect($("input-language-select"),inputLanguage);
+    const countLabel=$("reply-language-count");if(countLabel)countLabel.textContent=(SUPPORTED_REPLY_LANGUAGES.length+LANGUAGE_VARIANTS.length)+"+ language codes";
   }
   function setAppLanguage(language) {
     appLanguage = language === "hi" ? "hi" : "en";
@@ -725,7 +731,7 @@
       ];
       const managerMode = managerSignals.some(pattern => pattern.test(lowerPrompt));
       const routedPrompt = [
-        "LANGUAGE RULE: "+(replyLanguage==="auto"?"Detect the language of the user’s current message and reply naturally in that same language, including mixed-language/Hinglish.":("Reply in the language identified by BCP-47 code "+replyLanguage+". Preserve names, numbers and requested formatting."))+" Do not translate the request unless asked.",
+        "INPUT LANGUAGE: "+(inputLanguage==="auto"?"Auto-detect the language of incoming text/audio.":("The user selected BCP-47 input language "+inputLanguage+". Use it to interpret incoming text/audio."))+" OUTPUT LANGUAGE: "+(replyLanguage==="auto"?"Match the current user message language, including mixed-language/Hinglish.":("Generate user-facing text, narration and subtitles in BCP-47 language "+replyLanguage+" where the selected provider supports it."))+" Do not translate the request unless asked.",
         activeConnectorForChat ? "CONNECTOR CONTEXT: The user selected "+activeConnectorForChat+". It is only added in the interface and is NOT authenticated. Do not claim to access, read, send, modify or publish anything through it. Ask the user to complete official authorization or provide non-sensitive exported content if needed." : "",
         "AIDYVLO UNIVERSAL ASSISTANT",
         "Primary capability selected: " + route.name + " (" + route.id + ").",
@@ -744,14 +750,18 @@
       const data = await callAI({
         action: requestAction,
         prompt: routedPrompt,
+        input_language: inputLanguage,
+        output_language: replyLanguage,
         ...(requestAction === "video" ? {
           duration: $("video-duration")?.value || "5",
           ratio: $("video-ratio")?.value || "16:9",
-          resolution: $("video-resolution")?.value || "720p"
+          resolution: $("video-resolution")?.value || "720p",
+          output_language: replyLanguage
         } : {}),
         ...(requestAction === "audio" ? {
           speaker: $("audio-speaker")?.value || "ritu",
-          language_code: $("audio-language")?.value || "hi-IN"
+          language_code: $("audio-language")?.value || "hi-IN",
+          output_language: replyLanguage
         } : {})
       });
 

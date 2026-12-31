@@ -56,6 +56,7 @@ async function mcpRequest(config: ServerConfig, method: string, params?: unknown
   const nextSession = response.headers.get("Mcp-Session-Id") || sessionId;
   const type = response.headers.get("content-type") || "";
   const raw = await response.text();
+  if (raw.length > 1_000_000) throw new Error("MCP response exceeded the 1 MB safety limit.");
   let payload: any = null;
   if (type.includes("text/event-stream")) {
     const dataLines = raw.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim());
@@ -92,6 +93,7 @@ Deno.serve(async (req) => {
     if (authError || !userData.user) return json({ success: false, error: "Invalid Aidyvlo session." }, 401);
 
     const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ success: false, error: "Invalid request body." }, 400);
     const serverId = String(body?.server_id || "");
     const action = String(body?.action || "");
     const registry = parseRegistry();
@@ -115,6 +117,8 @@ Deno.serve(async (req) => {
     if (action === "call_tool") {
       const toolName = String(body?.tool_name || "");
       const args = body?.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments) ? body.arguments : {};
+      if (!/^[a-zA-Z0-9_.-]{1,128}$/.test(toolName)) return json({ success: false, error: "Invalid MCP tool name." }, 400);
+      if (new TextEncoder().encode(JSON.stringify(args)).length > 64_000) return json({ success: false, error: "Tool arguments exceed the 64 KB safety limit." }, 413);
       if (!toolName || !Array.isArray(config.allowedTools) || !config.allowedTools.includes(toolName)) {
         return json({ success: false, error: "This MCP tool is not approved for Aidyvlo." }, 403);
       }
@@ -128,7 +132,8 @@ Deno.serve(async (req) => {
 
     return json({ success: false, error: "Unsupported MCP gateway action." }, 400);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Unexpected MCP gateway error.";
-    return json({ success: false, error: message }, 502);
+    // Keep remote server details out of public error responses; log only a short diagnostic server-side.
+    console.error("MCP gateway request failed:", error instanceof Error ? error.message.slice(0, 300) : "unknown error");
+    return json({ success: false, error: "MCP request failed. Check the server configuration and function logs." }, 502);
   }
 });

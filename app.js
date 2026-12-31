@@ -200,6 +200,7 @@
     });
 
     $("chat-btn")?.addEventListener("click", sendChat);
+    $("voice-input-button")?.addEventListener("click", toggleVoiceInput);
 
     document.querySelectorAll("[data-chat-mode]").forEach(button => button.addEventListener("click", () => {
       chatMode = button.dataset.chatMode || "chat";
@@ -681,6 +682,89 @@
     return fallback;
   }
 
+
+  // Browser-based speech bridge. Actual language availability depends on the
+  // device/browser speech engine; this does not create a telephony voice call.
+  let activeRecognition = null;
+  let voiceInputActive = false;
+
+  function selectedSpeechLocale(kind) {
+    const chosen = kind === "input" ? inputLanguage : replyLanguage;
+    if (chosen && chosen !== "auto") return chosen;
+    return appLanguage === "hi" ? "hi-IN" : "en-IN";
+  }
+
+  function toggleVoiceInput() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      showMessage("app-message", "Is browser mein voice input supported nahi hai. Chrome ke updated version mein try karein.");
+      return;
+    }
+    if (voiceInputActive && activeRecognition) {
+      activeRecognition.stop();
+      return;
+    }
+    try {
+      const recognition = new SpeechRecognition();
+      activeRecognition = recognition;
+      recognition.lang = selectedSpeechLocale("input");
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.maxAlternatives = 1;
+      let finalText = "";
+      voiceInputActive = true;
+      const button = $("voice-input-button");
+      if (button) { button.textContent = "■"; button.title = "Stop voice input"; }
+      showMessage("app-message", "Sun raha hai… ab boliye.");
+      recognition.onresult = event => {
+        let interim = "";
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const transcript = event.results[i][0]?.transcript || "";
+          if (event.results[i].isFinal) finalText += transcript;
+          else interim += transcript;
+        }
+        const input = $("chat-prompt");
+        if (input) input.value = [finalText, interim].filter(Boolean).join(" ").trim();
+      };
+      recognition.onerror = event => {
+        showMessage("app-message", "Voice input error: " + (event.error || "unknown"));
+      };
+      recognition.onend = () => {
+        voiceInputActive = false;
+        activeRecognition = null;
+        if (button) { button.textContent = "🎙"; button.title = "Speak your message"; }
+        if (finalText.trim()) {
+          const input = $("chat-prompt");
+          if (input) input.value = finalText.trim();
+          sendChat();
+        } else {
+          showMessage("app-message", "Voice input complete. Agar text nahi aaya, microphone permission aur selected language check karein.");
+        }
+      };
+      recognition.start();
+    } catch (error) {
+      voiceInputActive = false;
+      activeRecognition = null;
+      showMessage("app-message", "Voice input start nahi hua: " + friendlyError(error));
+    }
+  }
+
+  function speakText(value) {
+    if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+      showMessage("app-message", "Is browser mein spoken output supported nahi hai.");
+      return;
+    }
+    const textValue = String(value || "").trim();
+    if (!textValue) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(textValue);
+    utterance.lang = selectedSpeechLocale("output");
+    utterance.rate = 1;
+    utterance.pitch = 1;
+    utterance.onerror = event => showMessage("app-message", "Speech playback error: " + (event.error || "unknown"));
+    window.speechSynthesis.speak(utterance);
+  }
+
   async function sendChat() {
     const input = $("chat-prompt");
     const prompt = input?.value.trim();
@@ -904,6 +988,15 @@
       bubble.textContent = item.content || "";
 
       thread.appendChild(bubble);
+      if (item.role === "assistant" && item.content) {
+        const speak = document.createElement("button");
+        speak.type = "button";
+        speak.className = "chat-speak-button";
+        speak.textContent = "🔊 Listen";
+        speak.setAttribute("aria-label", "Read this AI response aloud");
+        speak.addEventListener("click", () => speakText(item.content));
+        bubble.appendChild(speak);
+      }
       if (item.mediaType && item.media) {
         const mediaBox = document.createElement("div");
         mediaBox.className = "result";

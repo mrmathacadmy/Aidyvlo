@@ -22,13 +22,24 @@ const endpoints: Record<string, string> = {
   "Google Meet": "https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10&orderBy=startTime&singleEvents=true",
 };
 
-async function googleGet(url: string, token: string) {
-  const response = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+async function googleRequest(url: string, token: string, init: RequestInit = {}) {
+  const headers = new Headers(init.headers || {});
+  headers.set("Authorization", "Bearer " + token);
+  const response = await fetch(url, { ...init, headers });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(body?.error?.message || "Google API request failed (" + response.status + ").");
-  }
+  if (!response.ok) throw new Error(body?.error?.message || "Google API request failed (" + response.status + ").");
   return body;
+}
+
+function base64UrlUtf8(value: string) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+function safeHeader(value: string) {
+  return value.replace(/[\\r\\n]/g, " ").trim();
 }
 
 Deno.serve(async (req) => {
@@ -37,7 +48,7 @@ Deno.serve(async (req) => {
 
   try {
     const authHeader = req.headers.get("Authorization") || "";
-    const jwt = authHeader.replace(/^Bearer\s+/i, "");
+    const jwt = authHeader.replace(/^Bearer\\s+/i, "");
     if (!jwt) return json({ success: false, error: "Authentication required." }, 401);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -55,22 +66,79 @@ Deno.serve(async (req) => {
     const connector = String(body?.connector || "");
     const action = String(body?.action || "");
     const providerToken = String(body?.provider_token || "");
-    if (action !== "list_recent" || !endpoints[connector]) {
-      return json({ success: false, error: "Unsupported connector action." }, 400);
-    }
     if (!providerToken || providerToken.length > 12000) {
       return json({ success: false, error: "Google authorization token missing. Re-authorize the connector." }, 400);
     }
 
+    if (action === "create_draft" && connector === "Gmail") {
+      const to = safeHeader(String(body?.to || ""));
+      const subject = safeHeader(String(body?.subject || ""));
+      const messageText = String(body?.message || "");
+      if (to && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)) return json({ success: false, error: "Recipient email format invalid." }, 400);
+      if (!subject || subject.length > 180 || !messageText.trim() || messageText.length > 20000) {
+        return json({ success: false, error: "Subject and message are required; keep them within the allowed length." }, 400);
+      }
+      const encodedSubject = "=?UTF-8?B?" + btoa(String.fromCharCode(...new TextEncoder().encode(subject))) + "?=";
+      const rawEmail = (to ? "To: " + to + "\\r\\n" : "") +
+        "Subject: " + encodedSubject + "\\r\\n" +
+        "MIME-Version: 1.0\\r\\nContent-Type: text/plain; charset=UTF-8\\r\\nContent-Transfer-Encoding: 8bit\\r\\n\\r\\n" +
+        messageText.replace(/\\r?\\n/g, "\\r\\n");
+      const result = await googleRequest("https://gmail.googleapis.com/gmail/v1/users/me/drafts", providerToken, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: { raw: base64UrlUtf8(rawEmail) } }),
+      });
+      return json({ success: true, connector, action, draftId: result.id });
+    }
+
+    if (action === "create_event" && connector === "Google Calendar") {
+      const summary = safeHeader(String(body?.summary || ""));
+      const start = String(body?.start || "");
+      const end = String(body?.end || "");
+      const description = String(body?.description || "");
+      if (!summary || summary.length > 200 || !Number.isFinite(Date.parse(start)) ||
+          !Number.isFinite(Date.parse(end)) || Date.parse(end) <= Date.parse(start) || description.length > 4000) {
+        return json({ success: false, error: "Event title, valid start/end times and description are required." }, 400);
+      }
+      const event = await googleRequest("https://www.googleapis.com/calendar/v3/calendars/primary/events", providerToken, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          summary, description,
+          start: { dateTime: start },
+          end: { dateTime: end },
+        }),
+      });
+      return json({ success: true, connector, action, event: { id: event.id, summary: event.summary, htmlLink: event.htmlLink } });
+    }
+
+    if (action === "upload_text_file" && connector === "Google Drive") {
+      const name = safeHeader(String(body?.name || ""));
+      const fileContent = String(body?.content || "");
+      if (!name || name.length > 180 || !fileContent.trim() || fileContent.length > 500000) {
+        return json({ success: false, error: "File name and content are required; maximum content size is 500 KB." }, 400);
+      }
+      const boundary = "aidyvlo_" + crypto.randomUUID().replace(/-/g, "");
+      const metadata = JSON.stringify({ name, mimeType: "text/plain" });
+      const multipart = "--" + boundary + "\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n" +
+        metadata + "\\r\\n--" + boundary + "\\r\\nContent-Type: text/plain; charset=UTF-8\\r\\n\\r\\n" +
+        fileContent + "\\r\\n--" + boundary + "--";
+      const file = await googleRequest("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType", providerToken, {
+        method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + boundary }, body: multipart,
+      });
+      return json({ success: true, connector, action, file: { id: file.id, name: file.name, mimeType: file.mimeType } });
+    }
+
+    if (action !== "list_recent" || !endpoints[connector]) {
+      return json({ success: false, error: "Unsupported connector action." }, 400);
+    }
+
     let items: Record<string, unknown>[] = [];
     if (connector === "Gmail") {
-      const list = await googleGet(endpoints[connector], providerToken);
+      const list = await googleRequest(endpoints[connector], providerToken);
       const messages = Array.isArray(list.messages) ? list.messages.slice(0, 8) : [];
       items = await Promise.all(messages.map(async (message: { id?: string }) => {
         if (!message.id) return {};
-        const detail = await googleGet(
-          "https://gmail.googleapis.com/gmail/v1/users/me/messages/" +
-            encodeURIComponent(message.id) +
+        const detail = await googleRequest(
+          "https://gmail.googleapis.com/gmail/v1/users/me/messages/" + encodeURIComponent(message.id) +
             "?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date",
           providerToken,
         );
@@ -79,17 +147,14 @@ Deno.serve(async (req) => {
         return { id: detail.id, subject: header("Subject") || "(No subject)", from: header("From"), date: header("Date"), snippet: detail.snippet || "" };
       }));
     } else {
-      const result = await googleGet(endpoints[connector], providerToken);
+      const result = await googleRequest(endpoints[connector], providerToken);
       if (connector === "Google Calendar" || connector === "Google Meet") {
         items = (result.items || []).map((event: Record<string, unknown>) => ({
-          id: event.id,
-          summary: event.summary || "(Untitled event)",
+          id: event.id, summary: event.summary || "(Untitled event)",
           start: (event.start as Record<string, unknown> | undefined)?.dateTime || (event.start as Record<string, unknown> | undefined)?.date || "",
           status: event.status || "",
         }));
-      } else {
-        items = result.files || [];
-      }
+      } else items = result.files || [];
     }
 
     return json({ success: true, connector, action, items, count: items.length });

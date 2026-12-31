@@ -85,9 +85,6 @@ Deno.serve(async (req) => {
   const respond = (body: unknown, status = 200) => json(body, status, origin);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
   if (req.method !== "POST") return respond({ success: false, error: "Method not allowed." }, 405);
-  const contentLength = Number(req.headers.get("Content-Length") || 0);
-  if (contentLength > 128_000) return respond({ success: false, error: "Request body exceeds the 128 KB safety limit." }, 413);
-
   try {
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     if (!jwt) return respond({ success: false, error: "Aidyvlo login required." }, 401);
@@ -98,7 +95,10 @@ Deno.serve(async (req) => {
     const { data: userData, error: authError } = await supabase.auth.getUser(jwt);
     if (authError || !userData.user) return respond({ success: false, error: "Invalid Aidyvlo session." }, 401);
 
-    const body = await req.json();
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).length > 128_000) return respond({ success: false, error: "Request body exceeds the 128 KB safety limit." }, 413);
+    let body: any;
+    try { body = JSON.parse(rawBody); } catch (_) { return respond({ success: false, error: "Request body must be valid JSON." }, 400); }
     if (!body || typeof body !== "object" || Array.isArray(body)) return respond({ success: false, error: "Invalid request body." }, 400);
     const serverId = String(body?.server_id || "");
     const action = String(body?.action || "");

@@ -17,10 +17,19 @@ const endpoints: Record<string, string> = {
   "Google Docs": "https://www.googleapis.com/drive/v3/files?q=mimeType%3D'application%2Fvnd.google-apps.document'&pageSize=10&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)",
   "Google Sheets": "https://www.googleapis.com/drive/v3/files?q=mimeType%3D'application%2Fvnd.google-apps.spreadsheet'&pageSize=10&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)",
   "Google Slides": "https://www.googleapis.com/drive/v3/files?q=mimeType%3D'application%2Fvnd.google-apps.presentation'&pageSize=10&orderBy=modifiedTime%20desc&fields=files(id,name,modifiedTime)",
-  "Gmail": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=10",
+  "Gmail": "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=8",
   "Google Calendar": "https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10&orderBy=startTime&singleEvents=true",
   "Google Meet": "https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=10&orderBy=startTime&singleEvents=true",
 };
+
+async function googleGet(url: string, token: string) {
+  const response = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(body?.error?.message || "Google API request failed (" + response.status + ").");
+  }
+  return body;
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -28,7 +37,7 @@ Deno.serve(async (req) => {
 
   try {
     const authHeader = req.headers.get("Authorization") || "";
-    const jwt = authHeader.replace(/^Bearer\s+/i, "");
+    const jwt = authHeader.replace(/^Bearer\\s+/i, "");
     if (!jwt) return json({ success: false, error: "Authentication required." }, 401);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -53,22 +62,40 @@ Deno.serve(async (req) => {
       return json({ success: false, error: "Google authorization token missing. Re-authorize the connector." }, 400);
     }
 
-    const response = await fetch(endpoints[connector], {
-      headers: { Authorization: "Bearer " + providerToken },
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const message = result?.error?.message || "Google API request failed.";
-      return json({ success: false, error: message, provider_status: response.status }, response.status === 401 ? 401 : 502);
+    let items: Record<string, unknown>[] = [];
+    if (connector === "Gmail") {
+      const list = await googleGet(endpoints[connector], providerToken);
+      const messages = Array.isArray(list.messages) ? list.messages.slice(0, 8) : [];
+      items = await Promise.all(messages.map(async (message: { id?: string }) => {
+        if (!message.id) return {};
+        const detail = await googleGet(
+          "https://gmail.googleapis.com/gmail/v1/users/me/messages/" +
+            encodeURIComponent(message.id) +
+            "?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date",
+          providerToken,
+        );
+        const headers = detail.payload?.headers || [];
+        const header = (key: string) => headers.find((h: { name?: string }) => h.name?.toLowerCase() === key.toLowerCase())?.value || "";
+        return { id: detail.id, subject: header("Subject") || "(No subject)", from: header("From"), date: header("Date"), snippet: detail.snippet || "" };
+      }));
+    } else {
+      const result = await googleGet(endpoints[connector], providerToken);
+      if (connector === "Google Calendar" || connector === "Google Meet") {
+        items = (result.items || []).map((event: Record<string, unknown>) => ({
+          id: event.id,
+          summary: event.summary || "(Untitled event)",
+          start: (event.start as Record<string, unknown> | undefined)?.dateTime || (event.start as Record<string, unknown> | undefined)?.date || "",
+          status: event.status || "",
+        }));
+      } else {
+        items = result.files || [];
+      }
     }
-
-    let items: unknown[] = [];
-    if (connector === "Gmail") items = result.messages || [];
-    else if (connector === "Google Calendar" || connector === "Google Meet") items = result.items || [];
-    else items = result.files || [];
 
     return json({ success: true, connector, action, items, count: items.length });
   } catch (error) {
-    return json({ success: false, error: error instanceof Error ? error.message : "Unexpected connector error." }, 500);
+    const message = error instanceof Error ? error.message : "Unexpected connector error.";
+    const status = /invalid|expired|unauthorized|token/i.test(message) ? 401 : 502;
+    return json({ success: false, error: message }, status);
   }
 });

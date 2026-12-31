@@ -28,7 +28,11 @@ function safeServerUrl(value: string): URL {
   const url = new URL(value);
   if (url.protocol !== "https:") throw new Error("MCP server URLs must use HTTPS.");
   if (url.username || url.password) throw new Error("Credentials must not be embedded in MCP URLs.");
-  if (["localhost", "127.0.0.1", "::1"].includes(url.hostname)) throw new Error("Local MCP servers are not allowed.");
+  if (["localhost", "127.0.0.1", "::1"].includes(url.hostname) || url.hostname.endsWith(".localhost") || url.hostname.endsWith(".local")) {
+    throw new Error("Local MCP servers are not allowed.");
+  }
+  const allowedHosts = (Deno.env.get("AIDYVLO_MCP_ALLOWED_HOSTS") || "").split(",").map(host => host.trim().toLowerCase()).filter(Boolean);
+  if (!allowedHosts.includes(url.hostname.toLowerCase())) throw new Error("MCP server host is not in AIDYVLO_MCP_ALLOWED_HOSTS.");
   return url;
 }
 
@@ -45,6 +49,7 @@ async function mcpRequest(config: ServerConfig, method: string, params?: unknown
     method: "POST",
     headers,
     body: JSON.stringify({ jsonrpc: "2.0", ...(notification ? {} : { id: crypto.randomUUID() }), method, ...(params === undefined ? {} : { params }) }),
+    redirect: "error",
     signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw new Error("MCP server returned HTTP " + response.status + ".");
@@ -97,7 +102,8 @@ Deno.serve(async (req) => {
     if (action === "list_tools") {
       const result = await mcpRequest(config, "tools/list", {}, sessionId || undefined);
       const tools = Array.isArray(result.payload?.result?.tools) ? result.payload.result.tools : [];
-      const approvedTools = Array.isArray(config.allowedTools) ? config.allowedTools : [];\n      const allowed = tools.filter((tool: any) => approvedTools.includes(String(tool.name)));
+      const approvedTools = Array.isArray(config.allowedTools) ? config.allowedTools : [];
+      const allowed = tools.filter((tool: any) => approvedTools.includes(String(tool.name)));
       return json({ success: true, server_id: serverId, tools: allowed.map((tool: any) => ({
         name: String(tool.name || ""),
         description: String(tool.description || "").slice(0, 1200),

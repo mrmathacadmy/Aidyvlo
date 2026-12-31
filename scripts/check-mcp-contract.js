@@ -3,12 +3,18 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const gateway = fs.readFileSync(path.join(root, "supabase/functions/mcp-gateway/index.ts"), "utf8");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+const connector = fs.readFileSync(path.join(root, "supabase/functions/connector-gateway/index.ts"), "utf8");
 
 const checks = [
   ["Gateway validates the signed-in Aidyvlo user", /supabase\.auth\.getUser\(jwt\)/],
   ["Gateway requires HTTPS", /url\.protocol !== "https:"/],
   ["Gateway enforces an exact host allowlist", /AIDYVLO_MCP_ALLOWED_HOSTS/],
   ["Gateway rejects redirects", /redirect: "error"/],
+  ["Both gateways enforce exact browser origin allowlists", /AIDYVLO_ALLOWED_ORIGINS/.test(gateway) && /AIDYVLO_ALLOWED_ORIGINS/.test(connector) ? /AIDYVLO_ALLOWED_ORIGINS/ : /$^/],
+  ["MCP request and tool argument sizes are bounded", /128_000/.test(gateway) && /64_000/.test(gateway) ? /128_000/ : /$^/],
+  ["MCP response size and timeout are bounded", /1_000_000/.test(gateway) && /AbortSignal\.timeout\(20000\)/.test(gateway) ? /1_000_000/ : /$^/],
+  ["Connector outbound calls have timeouts and reject redirects", /AbortSignal\.timeout\(15000\)/.test(connector) && /redirect: "error"/.test(connector) ? /AbortSignal\.timeout\(15000\)/ : /$^/],
+  ["Connector errors are sanitized", /Connector request failed\. Check function logs\./.test(connector) ? /Connector request failed/ : /$^/],
   ["Gateway discovers MCP tools", /"tools\/list"/],
   ["Gateway calls MCP tools", /"tools\/call"/],
   ["Gateway restricts tools to the approved list", /approvedTools\.includes/],

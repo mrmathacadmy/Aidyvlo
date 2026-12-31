@@ -88,6 +88,7 @@ Deno.serve(async (req) => {
   const respond = (body: unknown, status = 200) => json(body, status, origin);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
   if (req.method !== "POST") return respond({ success: false, error: "Method not allowed." }, 405);
+  if (!(req.headers.get("Content-Type") || "").toLowerCase().startsWith("application/json")) return respond({ success: false, error: "Content-Type must be application/json." }, 415);
   try {
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     if (!jwt) return respond({ success: false, error: "Aidyvlo login required." }, 401);

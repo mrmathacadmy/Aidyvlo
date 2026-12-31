@@ -53,28 +53,28 @@ Deno.serve(async (req) => {
   try {
     const authHeader = req.headers.get("Authorization") || "";
     const jwt = authHeader.replace(/^Bearer\s+/i, "");
-    if (!jwt) return json({ success: false, error: "Authentication required." }, 401);
+    if (!jwt) return respond({ success: false, error: "Authentication required." }, 401);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-    if (!supabaseUrl || !anonKey) return json({ success: false, error: "Supabase function environment is incomplete." }, 500);
+    if (!supabaseUrl || !anonKey) return respond({ success: false, error: "Supabase function environment is incomplete." }, 500);
 
     const supabase = createClient(supabaseUrl, anonKey, {
       global: { headers: { Authorization: "Bearer " + jwt } },
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
-    if (userError || !userData.user) return json({ success: false, error: "Invalid or expired Aidyvlo session." }, 401);
+    if (userError || !userData.user) return respond({ success: false, error: "Invalid or expired Aidyvlo session." }, 401);
 
     const contentLength = Number(req.headers.get("Content-Length") || 0);
-    if (contentLength > 600_000) return json({ success: false, error: "Request body exceeds the 600 KB safety limit." }, 413);
+    if (contentLength > 600_000) return respond({ success: false, error: "Request body exceeds the 600 KB safety limit." }, 413);
     const body = await req.json();
-    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ success: false, error: "Invalid request body." }, 400);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return respond({ success: false, error: "Invalid request body." }, 400);
     const connector = String(body?.connector || "");
     const action = String(body?.action || "");
     const providerToken = String(body?.provider_token || "");
     if (!providerToken || providerToken.length > 12000) {
-      return json({ success: false, error: "Provider authorization token missing. Re-authorize the connector." }, 400);
+      return respond({ success: false, error: "Provider authorization token missing. Re-authorize the connector." }, 400);
     }
 
     const isMicrosoftConnector = ["Microsoft OneDrive", "Outlook", "Excel", "Word"].includes(connector);
@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
             from: mail.from?.emailAddress?.address || "",
             date: mail.receivedDateTime || "", snippet: mail.bodyPreview || "",
           }));
-          return json({ success: true, connector, action, items, count: items.length });
+          return respond({ success: true, connector, action, items, count: items.length });
         }
         const result = await graph("https://graph.microsoft.com/v1.0/me/drive/root/children?$top=12&$select=id,name,size,lastModifiedDateTime,webUrl,file,folder&$orderby=lastModifiedDateTime%20desc");
         const items = (result.value || []).map((file: Record<string, any>) => ({
@@ -104,7 +104,7 @@ Deno.serve(async (req) => {
           modifiedTime: file.lastModifiedDateTime, webUrl: file.webUrl,
           mimeType: file.file?.mimeType || (file.folder ? "folder" : ""),
         }));
-        return json({ success: true, connector, action, items, count: items.length });
+        return respond({ success: true, connector, action, items, count: items.length });
       }
 
       if (action === "microsoft_create_draft" && connector === "Outlook") {
@@ -113,7 +113,7 @@ Deno.serve(async (req) => {
         const to = safeHeader(String(body?.to || ""));
         if (!subject || subject.length > 180 || !messageText.trim() || messageText.length > 20000 ||
             (to && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to))) {
-          return json({ success: false, error: "Valid draft subject, message and optional recipient are required." }, 400);
+          return respond({ success: false, error: "Valid draft subject, message and optional recipient are required." }, 400);
         }
         const draft = await graph("https://graph.microsoft.com/v1.0/me/messages", {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
             ...(to ? { toRecipients: [{ emailAddress: { address: to } }] } : {}),
           }),
         });
-        return json({ success: true, connector, action, draft: { id: draft.id, subject: draft.subject, isDraft: draft.isDraft } });
+        return respond({ success: true, connector, action, draft: { id: draft.id, subject: draft.subject, isDraft: draft.isDraft } });
       }
 
       if (action === "microsoft_upload_file" && ["Microsoft OneDrive", "Excel", "Word"].includes(connector)) {
@@ -132,27 +132,27 @@ Deno.serve(async (req) => {
         if (!name || name.length > 180 || name.includes("/") || name.includes("\\") ||
             !content.trim() || content.length > 500000 ||
             !["text/plain", "text/csv", "text/html"].includes(contentType)) {
-          return json({ success: false, error: "Valid file name and text content are required; maximum size is 500 KB." }, 400);
+          return respond({ success: false, error: "Valid file name and text content are required; maximum size is 500 KB." }, 400);
         }
         const url = "https://graph.microsoft.com/v1.0/me/drive/root:/" + encodeURIComponent(name) + ":/content";
         const uploaded = await graph(url, {
           method: "PUT", headers: { "Content-Type": contentType }, body: content,
         });
-        return json({ success: true, connector, action, file: {
+        return respond({ success: true, connector, action, file: {
           id: uploaded.id, name: uploaded.name, webUrl: uploaded.webUrl,
           size: uploaded.size,
         } });
       }
-      return json({ success: false, error: "Unsupported Microsoft connector action." }, 400);
+      return respond({ success: false, error: "Unsupported Microsoft connector action." }, 400);
     }
 
     if (action === "create_draft" && connector === "Gmail") {
       const to = safeHeader(String(body?.to || ""));
       const subject = safeHeader(String(body?.subject || ""));
       const messageText = String(body?.message || "");
-      if (to && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return json({ success: false, error: "Recipient email format invalid." }, 400);
+      if (to && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return respond({ success: false, error: "Recipient email format invalid." }, 400);
       if (!subject || subject.length > 180 || !messageText.trim() || messageText.length > 20000) {
-        return json({ success: false, error: "Subject and message are required; keep them within the allowed length." }, 400);
+        return respond({ success: false, error: "Subject and message are required; keep them within the allowed length." }, 400);
       }
       const encodedSubject = "=?UTF-8?B?" + btoa(String.fromCharCode(...new TextEncoder().encode(subject))) + "?=";
       const rawEmail = (to ? "To: " + to + "\r\n" : "") +
@@ -163,7 +163,7 @@ Deno.serve(async (req) => {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: { raw: base64UrlUtf8(rawEmail) } }),
       });
-      return json({ success: true, connector, action, draftId: result.id });
+      return respond({ success: true, connector, action, draftId: result.id });
     }
 
     if (action === "create_event" && connector === "Google Calendar") {
@@ -173,7 +173,7 @@ Deno.serve(async (req) => {
       const description = String(body?.description || "");
       if (!summary || summary.length > 200 || !Number.isFinite(Date.parse(start)) ||
           !Number.isFinite(Date.parse(end)) || Date.parse(end) <= Date.parse(start) || description.length > 4000) {
-        return json({ success: false, error: "Event title, valid start/end times and description are required." }, 400);
+        return respond({ success: false, error: "Event title, valid start/end times and description are required." }, 400);
       }
       const event = await googleRequest("https://www.googleapis.com/calendar/v3/calendars/primary/events", providerToken, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -183,14 +183,14 @@ Deno.serve(async (req) => {
           end: { dateTime: end },
         }),
       });
-      return json({ success: true, connector, action, event: { id: event.id, summary: event.summary, htmlLink: event.htmlLink } });
+      return respond({ success: true, connector, action, event: { id: event.id, summary: event.summary, htmlLink: event.htmlLink } });
     }
 
     if (action === "upload_text_file" && connector === "Google Drive") {
       const name = safeHeader(String(body?.name || ""));
       const fileContent = String(body?.content || "");
       if (!name || name.length > 180 || !fileContent.trim() || fileContent.length > 500000) {
-        return json({ success: false, error: "File name and content are required; maximum content size is 500 KB." }, 400);
+        return respond({ success: false, error: "File name and content are required; maximum content size is 500 KB." }, 400);
       }
       const boundary = "aidyvlo_" + crypto.randomUUID().replace(/-/g, "");
       const metadata = JSON.stringify({ name, mimeType: "text/plain" });
@@ -200,14 +200,14 @@ Deno.serve(async (req) => {
       const file = await googleRequest("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType", providerToken, {
         method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + boundary }, body: multipart,
       });
-      return json({ success: true, connector, action, file: { id: file.id, name: file.name, mimeType: file.mimeType } });
+      return respond({ success: true, connector, action, file: { id: file.id, name: file.name, mimeType: file.mimeType } });
     }
 
     if (action === "create_document" && connector === "Google Docs") {
       const title = String(body?.title || "").trim();
       const content = String(body?.content || "");
       if (!title || title.length > 180 || !content.trim() || content.length > 50000) {
-        return json({ success: false, error: "Document title and content are required; maximum content size is 50 KB." }, 400);
+        return respond({ success: false, error: "Document title and content are required; maximum content size is 50 KB." }, 400);
       }
       const doc = await googleRequest("https://docs.googleapis.com/v1/documents", providerToken, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -217,7 +217,7 @@ Deno.serve(async (req) => {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ requests: [{ insertText: { location: { index: 1 }, text: content } }] }),
       });
-      return json({ success: true, connector, action, document: { documentId: doc.documentId, title: doc.title } });
+      return respond({ success: true, connector, action, document: { documentId: doc.documentId, title: doc.title } });
     }
 
     if (action === "create_spreadsheet" && connector === "Google Sheets") {
@@ -226,7 +226,7 @@ Deno.serve(async (req) => {
       if (!title || title.length > 180 || !Array.isArray(values) || !values.length || values.length > 500 ||
           values.some((row: unknown) => !Array.isArray(row) || row.length > 30 ||
             row.some((cell: unknown) => !["string", "number", "boolean"].includes(typeof cell)))) {
-        return json({ success: false, error: "Provide a title and a table of up to 500 rows and 30 columns." }, 400);
+        return respond({ success: false, error: "Provide a title and a table of up to 500 rows and 30 columns." }, 400);
       }
       const spreadsheet = await googleRequest("https://sheets.googleapis.com/v4/spreadsheets", providerToken, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -239,7 +239,7 @@ Deno.serve(async (req) => {
         method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ values }),
       });
-      return json({ success: true, connector, action, spreadsheet: {
+      return respond({ success: true, connector, action, spreadsheet: {
         spreadsheetId: spreadsheet.spreadsheetId, title: spreadsheet.properties?.title || title,
         spreadsheetUrl: spreadsheet.spreadsheetUrl,
       } });
@@ -249,7 +249,7 @@ Deno.serve(async (req) => {
       const title = String(body?.title || "").trim();
       const content = String(body?.content || "");
       if (!title || title.length > 180 || !content.trim() || content.length > 20000) {
-        return json({ success: false, error: "Presentation title and first slide text are required; maximum text size is 20 KB." }, 400);
+        return respond({ success: false, error: "Presentation title and first slide text are required; maximum text size is 20 KB." }, 400);
       }
       const presentation = await googleRequest("https://slides.googleapis.com/v1/presentations", providerToken, {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -269,14 +269,14 @@ Deno.serve(async (req) => {
           { insertText: { objectId: shapeId, text: content } },
         ] }),
       });
-      return json({ success: true, connector, action, presentation: {
+      return respond({ success: true, connector, action, presentation: {
         presentationId: presentation.presentationId, title: presentation.title,
         presentationUrl: "https://docs.google.com/presentation/d/" + presentation.presentationId + "/edit",
       } });
     }
 
     if (action !== "list_recent" || !endpoints[connector]) {
-      return json({ success: false, error: "Unsupported connector action." }, 400);
+      return respond({ success: false, error: "Unsupported connector action." }, 400);
     }
 
     let items: Record<string, unknown>[] = [];
@@ -305,10 +305,11 @@ Deno.serve(async (req) => {
       } else items = result.files || [];
     }
 
-    return json({ success: true, connector, action, items, count: items.length });
+    return respond({ success: true, connector, action, items, count: items.length });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unexpected connector error.";
     const status = /invalid|expired|unauthorized|token/i.test(message) ? 401 : 502;
-    return json({ success: false, error: message }, status);
+    console.error("Connector gateway request failed:", message.slice(0, 300));
+    return respond({ success: false, error: status === 401 ? "Provider authorization is invalid or expired. Reconnect the account." : "Connector request failed. Check function logs." }, status);
   }
 });

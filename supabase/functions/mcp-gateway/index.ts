@@ -1,13 +1,13 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+const corsHeaders = (origin?: string) => ({
+  ...(origin ? { "Access-Control-Allow-Origin": origin, "Vary": "Origin" } : {}),
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+});
 
-const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-  status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+const json = (body: unknown, status = 200, origin?: string) => new Response(JSON.stringify(body), {
+  status, headers: { ...corsHeaders(origin), "Content-Type": "application/json" },
 });
 
 type ServerConfig = {
@@ -79,8 +79,14 @@ async function initialize(config: ServerConfig) {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (req.method !== "POST") return json({ success: false, error: "Method not allowed." }, 405);
+  const origin = req.headers.get("Origin") || undefined;
+  const allowedOrigins = (Deno.env.get("AIDYVLO_ALLOWED_ORIGINS") || "").split(",").map(value => value.trim()).filter(Boolean);
+  if (origin && (!allowedOrigins.length || !allowedOrigins.includes(origin))) return respond({ success: false, error: "Website origin is not approved." }, 403);
+  const respond = (body: unknown, status = 200) => json(body, status, origin);
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
+  if (req.method !== "POST") return respond({ success: false, error: "Method not allowed." }, 405);
+  const contentLength = Number(req.headers.get("Content-Length") || 0);
+  if (contentLength > 128_000) return respond({ success: false, error: "Request body exceeds the 128 KB safety limit." }, 413);
 
   try {
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");

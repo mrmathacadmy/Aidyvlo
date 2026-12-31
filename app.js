@@ -1100,6 +1100,10 @@
         return "Main aapka request samajh gaya, lekin document/file/draft banane ke liye title aur content alag chahiye. Is format mein bhejein: Create Google Doc titled Project Plan with content: yahan poora content.";
       }
       const kind = typeMatch[1].toLowerCase();
+      if (/gmail|email/.test(kind)) connector = "Gmail";
+      else if (/slides|presentation/.test(kind)) connector = "Google Slides";
+      else if (/drive|text\\s+file/.test(kind)) connector = "Google Drive";
+      else connector = "Google Docs";
       const title = titleMatch[1].trim().slice(0, 180);
       const content = contentMatch[1].trim().slice(0, 50000);
       let action = "", payload = {}, label = "";

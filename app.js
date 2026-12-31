@@ -201,6 +201,7 @@
 
     $("chat-btn")?.addEventListener("click", sendChat);
     $("voice-input-button")?.addEventListener("click", toggleVoiceInput);
+    $("voice-session-button")?.addEventListener("click", toggleVoiceSession);
 
     document.querySelectorAll("[data-chat-mode]").forEach(button => button.addEventListener("click", () => {
       chatMode = button.dataset.chatMode || "chat";
@@ -687,11 +688,31 @@
   // device/browser speech engine; this does not create a telephony voice call.
   let activeRecognition = null;
   let voiceInputActive = false;
+  let voiceSessionActive = false;
+  let voiceSessionPendingReply = false;
+  let lastVoiceReply = "";
 
   function selectedSpeechLocale(kind) {
     const chosen = kind === "input" ? inputLanguage : replyLanguage;
     if (chosen && chosen !== "auto") return chosen;
     return appLanguage === "hi" ? "hi-IN" : "en-IN";
+  }
+
+  function toggleVoiceSession() {
+    voiceSessionActive = !voiceSessionActive;
+    const button = $("voice-session-button");
+    if (button) {
+      button.textContent = voiceSessionActive ? "■" : "☎";
+      button.title = voiceSessionActive ? "Stop hands-free voice conversation" : "Start hands-free voice conversation";
+    }
+    if (voiceSessionActive) {
+      showMessage("app-message", "Hands-free voice mode on. Bolna shuru karein; AI jawab sunane ke baad phir sunega. Browser microphone permission zaroori hai.");
+      if (!voiceInputActive) toggleVoiceInput();
+    } else {
+      if (activeRecognition) activeRecognition.stop();
+      window.speechSynthesis?.cancel();
+      showMessage("app-message", "Hands-free voice mode stopped.");
+    }
   }
 
   function toggleVoiceInput() {
@@ -736,7 +757,10 @@
         if (finalText.trim()) {
           const input = $("chat-prompt");
           if (input) input.value = finalText.trim();
+          if (voiceSessionActive) voiceSessionPendingReply = true;
           sendChat();
+        } else if (voiceSessionActive) {
+          if (!busy) toggleVoiceInput();
         } else {
           showMessage("app-message", "Voice input complete. Agar text nahi aaya, microphone permission aur selected language check karein.");
         }
@@ -749,7 +773,7 @@
     }
   }
 
-  function speakText(value) {
+  function speakText(value, onDone) {
     if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
       showMessage("app-message", "Is browser mein spoken output supported nahi hai.");
       return;
@@ -761,7 +785,11 @@
     utterance.lang = selectedSpeechLocale("output");
     utterance.rate = 1;
     utterance.pitch = 1;
-    utterance.onerror = event => showMessage("app-message", "Speech playback error: " + (event.error || "unknown"));
+    utterance.onend = () => { if (typeof onDone === "function") onDone(); };
+    utterance.onerror = event => {
+      showMessage("app-message", "Speech playback error: " + (event.error || "unknown"));
+      if (typeof onDone === "function") onDone();
+    };
     window.speechSynthesis.speak(utterance);
   }
 
@@ -872,6 +900,7 @@
       });
 
       renderMessages();
+      lastVoiceReply = String(answer);
       await saveChat();
 
     } catch (error) {
@@ -892,6 +921,14 @@
     } finally {
       busy = false;
       setButtonBusy("chat-btn", false);
+      if (voiceSessionPendingReply) {
+        voiceSessionPendingReply = false;
+        if (voiceSessionActive && lastVoiceReply) {
+          speakText(lastVoiceReply, () => {
+            if (voiceSessionActive && !busy && !voiceInputActive) toggleVoiceInput();
+          });
+        }
+      }
     }
   }
 

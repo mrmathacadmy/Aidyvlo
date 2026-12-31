@@ -1015,9 +1015,9 @@
     "Google Drive": "https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.file",
     "Gmail": "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose",
     "Google Calendar": "https://www.googleapis.com/auth/calendar.events",
-    "Google Docs": "https://www.googleapis.com/auth/drive.metadata.readonly",
-    "Google Sheets": "https://www.googleapis.com/auth/drive.metadata.readonly",
-    "Google Slides": "https://www.googleapis.com/auth/drive.metadata.readonly",
+    "Google Docs": "https://www.googleapis.com/auth/documents",
+    "Google Sheets": "https://www.googleapis.com/auth/spreadsheets",
+    "Google Slides": "https://www.googleapis.com/auth/presentations",
     "Google Meet": "https://www.googleapis.com/auth/calendar.events"
   };
 
@@ -1094,6 +1094,43 @@
       const result = await runGoogleAction("Google Calendar", "create_event", { summary: summary.trim(), start, end, description });
       showMessage("app-message", "Calendar event create ho gaya: " + (result.event?.summary || summary));
     } catch (error) { showMessage("app-message", "Calendar event error: " + friendlyError(error)); }
+  }
+
+  async function createGoogleDoc() {
+    const title = window.prompt("Google Doc title:") || "";
+    if (!title.trim()) { showMessage("app-message", "Document title required hai."); return; }
+    const content = window.prompt("Document content:") || "";
+    if (!content.trim()) { showMessage("app-message", "Document content required hai."); return; }
+    try {
+      showMessage("app-message", "Google Doc create ho raha hai...");
+      const result = await runGoogleAction("Google Docs", "create_document", { title: title.trim(), content });
+      showMessage("app-message", "Google Doc create ho gaya: " + (result.document?.title || title) + (result.document?.documentId ? " · ID: " + result.document.documentId : ""));
+    } catch (error) { showMessage("app-message", "Google Docs error: " + friendlyError(error)); }
+  }
+
+  async function createGoogleSheet() {
+    const title = window.prompt("Google Sheet title:") || "";
+    if (!title.trim()) { showMessage("app-message", "Sheet title required hai."); return; }
+    const raw = window.prompt("Table data dein: har row nayi line par, columns TAB se alag. Example: Name\\tScore\\nAsha\\t90") || "";
+    if (!raw.trim()) { showMessage("app-message", "Sheet data required hai."); return; }
+    const values = raw.split(/\\r?\\n/).filter(Boolean).map(line => line.split("\\t"));
+    try {
+      showMessage("app-message", "Google Sheet create ho rahi hai...");
+      const result = await runGoogleAction("Google Sheets", "create_spreadsheet", { title: title.trim(), values });
+      showMessage("app-message", "Google Sheet create ho gayi: " + (result.spreadsheet?.title || title) + (result.spreadsheet?.spreadsheetUrl ? " · " + result.spreadsheet.spreadsheetUrl : ""));
+    } catch (error) { showMessage("app-message", "Google Sheets error: " + friendlyError(error)); }
+  }
+
+  async function createGoogleSlides() {
+    const title = window.prompt("Presentation title:") || "";
+    if (!title.trim()) { showMessage("app-message", "Presentation title required hai."); return; }
+    const content = window.prompt("First slide text:") || "";
+    if (!content.trim()) { showMessage("app-message", "Slide text required hai."); return; }
+    try {
+      showMessage("app-message", "Google Slides presentation create ho rahi hai...");
+      const result = await runGoogleAction("Google Slides", "create_presentation", { title: title.trim(), content });
+      showMessage("app-message", "Google Slides create ho gayi: " + (result.presentation?.title || title) + (result.presentation?.presentationUrl ? " · " + result.presentation.presentationUrl : ""));
+    } catch (error) { showMessage("app-message", "Google Slides error: " + friendlyError(error)); }
   }
 
   async function uploadGoogleDriveTextFile() {
@@ -1183,6 +1220,9 @@
         if(item.name==="Gmail"){const draft=document.createElement("button");draft.type="button";draft.className="connector-use";draft.textContent="Create draft";draft.addEventListener("click",createGmailDraft);actions.append(draft);}
         if(item.name==="Google Calendar"){const event=document.createElement("button");event.type="button";event.className="connector-use";event.textContent="Create event";event.addEventListener("click",createGoogleCalendarEvent);actions.append(event);}
         if(item.name==="Google Drive"){const upload=document.createElement("button");upload.type="button";upload.className="connector-use";upload.textContent="Upload text file";upload.addEventListener("click",uploadGoogleDriveTextFile);actions.append(upload);}
+        if(item.name==="Google Docs"){const create=document.createElement("button");create.type="button";create.className="connector-use";create.textContent="Create document";create.addEventListener("click",createGoogleDoc);actions.append(create);}
+        if(item.name==="Google Sheets"){const create=document.createElement("button");create.type="button";create.className="connector-use";create.textContent="Create spreadsheet";create.addEventListener("click",createGoogleSheet);actions.append(create);}
+        if(item.name==="Google Slides"){const create=document.createElement("button");create.type="button";create.className="connector-use";create.textContent="Create presentation";create.addEventListener("click",createGoogleSlides);actions.append(create);}
       }
       actions.append(use,remove);row.append(info,actions);addedSection.appendChild(row);
     });

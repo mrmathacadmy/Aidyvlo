@@ -26,7 +26,10 @@ async function googleRequest(url: string, token: string, init: RequestInit = {})
   const headers = new Headers(init.headers || {});
   headers.set("Authorization", "Bearer " + token);
   const response = await fetch(url, { ...init, headers, redirect: "error", signal: AbortSignal.timeout(15000) });
-  const body = await response.json().catch(() => ({}));
+  const raw = await response.text();
+  if (raw.length > 2_000_000) throw new Error("Google API response exceeded the 2 MB safety limit.");
+  let body: any = {};
+  try { body = raw ? JSON.parse(raw) : {}; } catch (_) { throw new Error("Google API returned invalid JSON."); }
   if (!response.ok) throw new Error(body?.error?.message || "Google API request failed (" + response.status + ").");
   return body;
 }
@@ -66,9 +69,10 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
     if (userError || !userData.user) return respond({ success: false, error: "Invalid or expired Aidyvlo session." }, 401);
 
-    const contentLength = Number(req.headers.get("Content-Length") || 0);
-    if (contentLength > 600_000) return respond({ success: false, error: "Request body exceeds the 600 KB safety limit." }, 413);
-    const body = await req.json();
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).length > 600_000) return respond({ success: false, error: "Request body exceeds the 600 KB safety limit." }, 413);
+    let body: any;
+    try { body = JSON.parse(rawBody); } catch (_) { return respond({ success: false, error: "Request body must be valid JSON." }, 400); }
     if (!body || typeof body !== "object" || Array.isArray(body)) return respond({ success: false, error: "Invalid request body." }, 400);
     const connector = String(body?.connector || "");
     const action = String(body?.action || "");
@@ -83,7 +87,10 @@ Deno.serve(async (req) => {
         const headers = new Headers(init.headers || {});
         headers.set("Authorization", "Bearer " + providerToken);
         const response = await fetch(url, { ...init, headers, redirect: "error", signal: AbortSignal.timeout(15000) });
-        const data = await response.json().catch(() => ({}));
+        const raw = await response.text();
+        if (raw.length > 2_000_000) throw new Error("Microsoft Graph response exceeded the 2 MB safety limit.");
+        let data: any = {};
+        try { data = raw ? JSON.parse(raw) : {}; } catch (_) { throw new Error("Microsoft Graph returned invalid JSON."); }
         if (!response.ok) throw new Error(data?.error?.message || "Microsoft Graph request failed (" + response.status + ").");
         return data;
       };

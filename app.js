@@ -1407,8 +1407,23 @@
           const status=document.createElement("small");status.className="connector-state";
           const isAdded=added.some(x=>x.name===name);
           status.textContent=isAdded?(connectorSetupStatus(name)==="connected"?"Connected":"Added · Not connected"):"Not added";
-          const add=document.createElement("button");add.type="button";add.className="connector-add";add.textContent=isAdded?"✓ Added":"＋ Add";add.disabled=isAdded;
-          add.addEventListener("click",()=>{const current=getAddedConnectors();if(!current.some(x=>x.name===name)){current.push({name,addedAt:new Date().toISOString(),status:"not_connected"});saveAddedConnectors(current);}openConnectors();});
+          const canGoogleAuthorize = Boolean(GOOGLE_WORKSPACE_SCOPES[name]);
+          const canMicrosoftAuthorize = ["Microsoft OneDrive", "Outlook", "Excel", "Word"].includes(name);
+          const canAuthorize = canGoogleAuthorize || canMicrosoftAuthorize;
+          const add=document.createElement("button");add.type="button";add.className="connector-add";
+          add.textContent=isAdded?"✓ Added":(canAuthorize?"Connect account":"＋ Add");
+          add.disabled=isAdded;
+          add.addEventListener("click",async()=>{
+            const current=getAddedConnectors();
+            if(!current.some(x=>x.name===name)){
+              current.push({name,addedAt:new Date().toISOString(),status:"not_connected"});
+              saveAddedConnectors(current);
+            }
+            openConnectors();
+            if(canGoogleAuthorize) await authorizeGoogleConnector(name);
+            else if(canMicrosoftAuthorize) await authorizeMicrosoftConnector(name);
+            else showMessage("app-message",name+" catalog mein add ho gaya. Is provider ka official OAuth/API adapter abhi configure nahi hai, isliye account connected nahi hua.");
+          });
           card.append(title,detail,status,add);grid.appendChild(card);
         });
         section.appendChild(grid);catalog.appendChild(section);

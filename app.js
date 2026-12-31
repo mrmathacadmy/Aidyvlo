@@ -1124,21 +1124,19 @@
     const lower = text.toLowerCase();
     const googleNames = ["Google Drive", "Gmail", "Google Calendar", "Google Docs", "Google Sheets", "Google Slides", "Google Meet"];
     const microsoftNames = ["Microsoft OneDrive", "Outlook", "Excel", "Word"];
-    let connector = [...googleNames, ...microsoftNames].includes(activeConnectorForChat) ? activeConnectorForChat : "";
-
-    if (!connector) {
-      if (/\b(outlook|microsoft mail|outlook mail|outlook email)\b/i.test(lower)) connector = "Outlook";
-      else if (/\b(onedrive|one drive)\b/i.test(lower)) connector = "Microsoft OneDrive";
-      else if (/\b(excel|xlsx|csv spreadsheet)\b/i.test(lower)) connector = "Excel";
-      else if (/\b(word document|microsoft word|word file)\b/i.test(lower)) connector = "Word";
-      else if (/\b(gmail|email|emails|mail|mails|inbox)\b/i.test(lower)) connector = "Gmail";
-      else if (/\b(calendar|event|events|schedule|meeting|meetings)\b/i.test(lower)) connector = "Google Calendar";
-      else if (/\b(drive|file|files|folder|folders)\b/i.test(lower)) connector = "Google Drive";
-      else if (/\b(docs|document|documents)\b/i.test(lower)) connector = "Google Docs";
-      else if (/\b(sheets|spreadsheet|spreadsheets)\b/i.test(lower)) connector = "Google Sheets";
-      else if (/\b(slides|presentation|presentations)\b/i.test(lower)) connector = "Google Slides";
-      else if (/\bgoogle meet\b/i.test(lower)) connector = "Google Meet";
-    }
+    let connector = "";
+    if (/\b(outlook|microsoft mail|outlook mail|outlook email)\b/i.test(lower)) connector = "Outlook";
+    else if (/\b(onedrive|one drive)\b/i.test(lower)) connector = "Microsoft OneDrive";
+    else if (/\b(excel|xlsx|csv spreadsheet)\b/i.test(lower)) connector = "Excel";
+    else if (/\b(word document|microsoft word|word file)\b/i.test(lower)) connector = "Word";
+    else if (/\b(gmail|email|emails|mail|mails|inbox)\b/i.test(lower)) connector = "Gmail";
+    else if (/\b(calendar|event|events|schedule|meeting|meetings)\b/i.test(lower)) connector = "Google Calendar";
+    else if (/\b(google drive|drive|file|files|folder|folders)\b/i.test(lower)) connector = "Google Drive";
+    else if (/\b(google docs|docs|document|documents)\b/i.test(lower)) connector = "Google Docs";
+    else if (/\b(google sheets|sheets|spreadsheet|spreadsheets)\b/i.test(lower)) connector = "Google Sheets";
+    else if (/\b(google slides|slides|presentation|presentations)\b/i.test(lower)) connector = "Google Slides";
+    else if (/\bgoogle meet\b/i.test(lower)) connector = "Google Meet";
+    else if ([...googleNames, ...microsoftNames].includes(activeConnectorForChat)) connector = activeConnectorForChat;
     if (!connector) return null;
 
     const isMicrosoft = microsoftNames.includes(connector);

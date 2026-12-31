@@ -1012,13 +1012,13 @@
   }
 
   const GOOGLE_WORKSPACE_SCOPES = {
-    "Google Drive": "https://www.googleapis.com/auth/drive.metadata.readonly",
-    "Gmail": "https://www.googleapis.com/auth/gmail.readonly",
-    "Google Calendar": "https://www.googleapis.com/auth/calendar.readonly",
+    "Google Drive": "https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/drive.file",
+    "Gmail": "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose",
+    "Google Calendar": "https://www.googleapis.com/auth/calendar.events",
     "Google Docs": "https://www.googleapis.com/auth/drive.metadata.readonly",
     "Google Sheets": "https://www.googleapis.com/auth/drive.metadata.readonly",
     "Google Slides": "https://www.googleapis.com/auth/drive.metadata.readonly",
-    "Google Meet": "https://www.googleapis.com/auth/calendar.readonly"
+    "Google Meet": "https://www.googleapis.com/auth/calendar.events"
   };
 
 
@@ -1051,6 +1051,61 @@
     } catch (error) {
       showMessage("app-message", name + " check failed: " + friendlyError(error));
     }
+  }
+
+  async function runGoogleAction(connector, action, payload) {
+    if (!db || !currentUser) throw new Error("Pehle Aidyvlo mein login karein.");
+    const { data: sessionData, error: sessionError } = await db.auth.getSession();
+    if (sessionError) throw sessionError;
+    const providerToken = sessionData.session?.provider_token;
+    if (!providerToken) throw new Error("Google session token nahi mila. Connector ko dobara authorize karein.");
+    const { data, error } = await db.functions.invoke("connector-gateway", {
+      body: { connector, action, provider_token: providerToken, ...payload }
+    });
+    if (error) throw error;
+    if (!data?.success) throw new Error(data?.error || "Google action failed.");
+    return data;
+  }
+
+  async function createGmailDraft() {
+    const to = window.prompt("Draft recipient email (optional):") || "";
+    const subject = window.prompt("Email subject:") || "";
+    if (!subject.trim()) { showMessage("app-message", "Draft subject required hai."); return; }
+    const body = window.prompt("Email message:") || "";
+    if (!body.trim()) { showMessage("app-message", "Email message required hai."); return; }
+    try {
+      showMessage("app-message", "Gmail draft create ho raha hai...");
+      const result = await runGoogleAction("Gmail", "create_draft", { to: to.trim(), subject: subject.trim(), message: body });
+      showMessage("app-message", "Gmail draft saved. Email send nahi hua. Draft ID: " + result.draftId);
+    } catch (error) { showMessage("app-message", "Gmail draft error: " + friendlyError(error)); }
+  }
+
+  async function createGoogleCalendarEvent() {
+    const summary = window.prompt("Event title:") || "";
+    if (!summary.trim()) { showMessage("app-message", "Event title required hai."); return; }
+    const start = window.prompt("Start date/time (ISO format, e.g. 2027-01-05T10:00:00+05:30):") || "";
+    const end = window.prompt("End date/time (ISO format):") || "";
+    if (!start || !end || !Number.isFinite(Date.parse(start)) || !Number.isFinite(Date.parse(end)) || Date.parse(end) <= Date.parse(start)) {
+      showMessage("app-message", "Valid start aur end date/time dein. End time start se baad hona chahiye."); return;
+    }
+    const description = window.prompt("Description (optional):") || "";
+    try {
+      showMessage("app-message", "Calendar event create ho raha hai...");
+      const result = await runGoogleAction("Google Calendar", "create_event", { summary: summary.trim(), start, end, description });
+      showMessage("app-message", "Calendar event create ho gaya: " + (result.event?.summary || summary));
+    } catch (error) { showMessage("app-message", "Calendar event error: " + friendlyError(error)); }
+  }
+
+  async function uploadGoogleDriveTextFile() {
+    const name = window.prompt("New text file name (e.g. notes.txt):") || "";
+    if (!name.trim()) { showMessage("app-message", "File name required hai."); return; }
+    const content = window.prompt("File content:") || "";
+    if (!content.trim()) { showMessage("app-message", "File content required hai."); return; }
+    try {
+      showMessage("app-message", "Drive file upload ho rahi hai...");
+      const result = await runGoogleAction("Google Drive", "upload_text_file", { name: name.trim(), content });
+      showMessage("app-message", "Google Drive file upload successful: " + (result.file?.name || name));
+    } catch (error) { showMessage("app-message", "Drive upload error: " + friendlyError(error)); }
   }
 
   async function authorizeGoogleConnector(name) {
@@ -1121,7 +1176,14 @@
       const actions=document.createElement("div");actions.className="connector-actions";
       const use=document.createElement("button");use.type="button";use.className="connector-use";use.textContent="Use in chat";use.addEventListener("click",()=>useConnectorInChat(item.name));
       const remove=document.createElement("button");remove.type="button";remove.className="connector-remove";remove.textContent="Remove";remove.addEventListener("click",()=>{saveAddedConnectors(getAddedConnectors().filter(x=>x.name!==item.name));openConnectors();});
-      if (GOOGLE_WORKSPACE_SCOPES[item.name]) { const connect=document.createElement("button"); connect.type="button"; connect.className="connector-use"; connect.textContent="Authorize Google"; connect.addEventListener("click",()=>authorizeGoogleConnector(item.name)); const test=document.createElement("button"); test.type="button"; test.className="connector-use"; test.textContent="Test account"; test.addEventListener("click",()=>testGoogleConnector(item.name)); actions.append(connect,test); }
+      if (GOOGLE_WORKSPACE_SCOPES[item.name]) {
+        const connect=document.createElement("button"); connect.type="button"; connect.className="connector-use"; connect.textContent="Authorize Google"; connect.addEventListener("click",()=>authorizeGoogleConnector(item.name));
+        const test=document.createElement("button"); test.type="button"; test.className="connector-use"; test.textContent="Test account"; test.addEventListener("click",()=>testGoogleConnector(item.name));
+        actions.append(connect,test);
+        if(item.name==="Gmail"){const draft=document.createElement("button");draft.type="button";draft.className="connector-use";draft.textContent="Create draft";draft.addEventListener("click",createGmailDraft);actions.append(draft);}
+        if(item.name==="Google Calendar"){const event=document.createElement("button");event.type="button";event.className="connector-use";event.textContent="Create event";event.addEventListener("click",createGoogleCalendarEvent);actions.append(event);}
+        if(item.name==="Google Drive"){const upload=document.createElement("button");upload.type="button";upload.className="connector-use";upload.textContent="Upload text file";upload.addEventListener("click",uploadGoogleDriveTextFile);actions.append(upload);}
+      }
       actions.append(use,remove);row.append(info,actions);addedSection.appendChild(row);
     });
     host.appendChild(addedSection);

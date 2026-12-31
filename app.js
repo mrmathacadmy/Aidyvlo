@@ -1075,89 +1075,156 @@
     return data;
   }
 
+  const MICROSOFT_GRAPH_SCOPES = "email User.Read Files.ReadWrite Mail.ReadWrite";
+  async function authorizeMicrosoftConnector(name) {
+    if (!db || !currentUser) { showMessage("app-message", "Microsoft account link karne se pehle Aidyvlo mein login karein."); return; }
+    if (typeof db.auth.linkIdentity !== "function") { showMessage("app-message", "Supabase SDK identity linking support nahi kar rahi."); return; }
+    try {
+      showMessage("app-message", "Microsoft authorization khul raha hai. Permissions review karein.");
+      const { error } = await db.auth.linkIdentity({
+        provider: "azure",
+        options: { scopes: MICROSOFT_GRAPH_SCOPES, redirectTo: window.location.origin + window.location.pathname }
+      });
+      if (error) throw error;
+    } catch (error) {
+      showMessage("app-message", "Microsoft authorization start nahi hua: " + friendlyError(error) + ". Supabase Auth mein Azure provider configure hona zaroori hai.");
+    }
+  }
+
+  async function runMicrosoftAction(connector, action, payload) {
+    if (!db || !currentUser) throw new Error("Pehle Aidyvlo mein login karein.");
+    const { data: sessionData, error: sessionError } = await db.auth.getSession();
+    if (sessionError) throw sessionError;
+    const providerToken = sessionData.session?.provider_token;
+    if (!providerToken) throw new Error("Microsoft session token nahi mila. Authorize Microsoft par dobara click karein.");
+    const { data, error } = await db.functions.invoke("connector-gateway", {
+      body: { connector, action, provider_token: providerToken, ...payload }
+    });
+    if (error) throw error;
+    if (!data?.success) throw new Error(data?.error || "Microsoft action failed.");
+    return data;
+  }
+
+  async function testMicrosoftConnector(name) {
+    try {
+      showMessage("app-message", name + " account check ho raha hai...");
+      const result = await runMicrosoftAction(name, "list_recent", {});
+      const items = Array.isArray(result.items) ? result.items : [];
+      const preview = items.slice(0, 8).map((item, i) => (i + 1) + ". " +
+        (item.name || item.subject || item.id || "Item") + (item.from ? " — " + item.from : "")).join("\n");
+      showMessage("app-message", name + " test successful. " + items.length + " item(s):\n" + (preview || "No recent items found."));
+      const saved = getAddedConnectors().map(item => item.name === name
+        ? { ...item, status: "connected", lastCheckedAt: new Date().toISOString() } : item);
+      saveAddedConnectors(saved);
+    } catch (error) { showMessage("app-message", name + " check failed: " + friendlyError(error)); }
+  }
+
   async function maybeRunGoogleConnectorFromChat(prompt) {
     const text = String(prompt || "").trim();
     const lower = text.toLowerCase();
-    const names = ["Google Drive", "Gmail", "Google Calendar", "Google Docs", "Google Sheets", "Google Slides", "Google Meet"];
-    let connector = names.includes(activeConnectorForChat) ? activeConnectorForChat : "";
+    const googleNames = ["Google Drive", "Gmail", "Google Calendar", "Google Docs", "Google Sheets", "Google Slides", "Google Meet"];
+    const microsoftNames = ["Microsoft OneDrive", "Outlook", "Excel", "Word"];
+    let connector = [...googleNames, ...microsoftNames].includes(activeConnectorForChat) ? activeConnectorForChat : "";
+
     if (!connector) {
-      if (/\\b(gmail|email|emails|mail|mails|inbox)\\b/.test(lower)) connector = "Gmail";
-      else if (/\\b(calendar|event|events|schedule|meeting|meetings)\\b/.test(lower)) connector = "Google Calendar";
-      else if (/\\b(drive|file|files|folder|folders)\\b/.test(lower)) connector = "Google Drive";
-      else if (/\\b(docs|document|documents)\\b/.test(lower)) connector = "Google Docs";
-      else if (/\\b(sheets|spreadsheet|spreadsheets)\\b/.test(lower)) connector = "Google Sheets";
-      else if (/\\b(slides|presentation|presentations)\\b/.test(lower)) connector = "Google Slides";
-      else if (/\\bgoogle meet\\b/.test(lower)) connector = "Google Meet";
+      if (/\b(outlook|microsoft mail|outlook mail|outlook email)\b/i.test(lower)) connector = "Outlook";
+      else if (/\b(onedrive|one drive)\b/i.test(lower)) connector = "Microsoft OneDrive";
+      else if (/\b(excel|xlsx|csv spreadsheet)\b/i.test(lower)) connector = "Excel";
+      else if (/\b(word document|microsoft word|word file)\b/i.test(lower)) connector = "Word";
+      else if (/\b(gmail|email|emails|mail|mails|inbox)\b/i.test(lower)) connector = "Gmail";
+      else if (/\b(calendar|event|events|schedule|meeting|meetings)\b/i.test(lower)) connector = "Google Calendar";
+      else if (/\b(drive|file|files|folder|folders)\b/i.test(lower)) connector = "Google Drive";
+      else if (/\b(docs|document|documents)\b/i.test(lower)) connector = "Google Docs";
+      else if (/\b(sheets|spreadsheet|spreadsheets)\b/i.test(lower)) connector = "Google Sheets";
+      else if (/\b(slides|presentation|presentations)\b/i.test(lower)) connector = "Google Slides";
+      else if (/\bgoogle meet\b/i.test(lower)) connector = "Google Meet";
     }
     if (!connector) return null;
 
-    const writeIntent = /\\b(create|make|draft|write|upload|add|schedule|book)\\b|banao|bana do|likho|taiyar karo|तैयार करो|बनाओ|बना दो/i.test(lower);
-    if (writeIntent) {
-      const typeMatch = lower.match(/(google\\s+doc(?:ument)?|document|docs|google\\s+slides?|presentation|drive\\s+text\\s+file|text\\s+file|gmail\\s+draft|email\\s+draft)/i);
-      const titleMatch = text.match(/(?:titled|named|called|title|naam|नाम)\\s*[:=-]?\\s*["“]?([^"”\\n]+?)["”]?(?=\\s+(?:with\\s+)?(?:content|text|body|message|first\\s+slide)\\s*[:=-]|$)/i);
-      const contentMatch = text.match(/(?:content|text|body|message|first\\s+slide)\\s*[:=-]\\s*([\\s\\S]+)/i);
+    const isMicrosoft = microsoftNames.includes(connector);
+    const isWrite = /\b(create|make|draft|write|upload|add|save)\b|banao|bana do|likho|taiyar karo|तैयार करो|बनाओ|बना दो/i.test(lower);
+    if (isWrite) {
+      const typeMatch = text.match(/(outlook\s+draft|email\s+draft|gmail\s+draft|onedrive\s+(?:text\s+)?file|excel\s+(?:sheet|file|csv|spreadsheet)|word\s+(?:document|file)|google\s+doc(?:ument)?|document|docs|google\s+slides?|presentation|google\s+sheets?|spreadsheet|sheet|drive\s+text\s+file|text\s+file)/i);
+      const titleMatch = text.match(/(?:titled|named|called|title|naam|नाम)\s*[:=-]?\s*["“]?([^"”\n]+?)["”]?(?=\s+(?:with\s+)?(?:content|text|body|message|first\s+slide|rows)\s*[:=-]|$)/i);
+      const contentMatch = text.match(/(?:content|text|body|message|first\s+slide|rows)\s*[:=-]\s*([\s\S]+)/i);
       if (!typeMatch || !titleMatch || !contentMatch || !titleMatch[1].trim() || !contentMatch[1].trim()) {
-        return "Main aapka request samajh gaya, lekin document/file/draft banane ke liye title aur content alag chahiye. Is format mein bhejein: Create Google Doc titled Project Plan with content: yahan poora content.";
+        return "Create action ke liye type, title aur content chahiye. Example: Create Outlook draft titled Meeting with content: Hello...";
       }
       const kind = typeMatch[1].toLowerCase();
-      if (/gmail|email/.test(kind)) connector = "Gmail";
-      else if (/slides|presentation/.test(kind)) connector = "Google Slides";
-      else if (/sheets|spreadsheet|sheet/.test(kind)) connector = "Google Sheets";
-      else if (/drive|text\\s+file/.test(kind)) connector = "Google Drive";
-      else connector = "Google Docs";
       const title = titleMatch[1].trim().slice(0, 180);
       const content = contentMatch[1].trim().slice(0, 50000);
-      let action = "", payload = {}, label = "";
-      if (/gmail|email/.test(kind)) {
-        action = "create_draft"; label = "Gmail draft";
+      let action = "", payload = {}, label = "", targetConnector = connector;
+      if (/outlook\s+draft/.test(kind)) {
+        targetConnector = "Outlook"; action = "microsoft_create_draft"; label = "Outlook draft";
+        payload = { subject: title, message: content };
+      } else if (/onedrive/.test(kind)) {
+        targetConnector = "Microsoft OneDrive"; action = "microsoft_upload_file"; label = "OneDrive text file";
+        payload = { name: /\.txt$/i.test(title) ? title : title + ".txt", content, content_type: "text/plain" };
+      } else if (/excel/.test(kind)) {
+        targetConnector = "Excel"; action = "microsoft_upload_file"; label = "Excel-compatible CSV file";
+        const csv = content.split(/\r?\n/).map(line => line.split("\t").map(cell => '"' + cell.replace(/"/g, '""') + '"').join(",")).join("\r\n");
+        payload = { name: /\.csv$/i.test(title) ? title : title + ".csv", content: csv, content_type: "text/csv" };
+      } else if (/word/.test(kind)) {
+        targetConnector = "Word"; action = "microsoft_upload_file"; label = "Word-compatible HTML document";
+        const escaped = content.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        payload = { name: /\.html?$/i.test(title) ? title : title + ".html", content: "<!doctype html><html><head><meta charset=\"utf-8\"><title>" + title.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;") + "</title></head><body><pre>" + escaped + "</pre></body></html>", content_type: "text/html" };
+      } else if (/gmail|email/.test(kind)) {
+        targetConnector = "Gmail"; action = "create_draft"; label = "Gmail draft";
         payload = { to: "", subject: title, message: content };
       } else if (/slides|presentation/.test(kind)) {
-        action = "create_presentation"; label = "Google Slides presentation";
+        targetConnector = "Google Slides"; action = "create_presentation"; label = "Google Slides presentation";
         payload = { title, content: content.slice(0, 20000) };
       } else if (/sheets|spreadsheet|sheet/.test(kind)) {
-        action = "create_spreadsheet"; label = "Google Sheets spreadsheet";
-        payload = { title, values: content.split(/\\r?\\n/).filter(Boolean).slice(0, 500).map(line => line.split("\\t").slice(0, 30)) };
-      } else if (/drive|text\\s+file/.test(kind)) {
-        action = "upload_text_file"; label = "Google Drive text file";
-        payload = { name: /\\.txt$/i.test(title) ? title : title + ".txt", content: content.slice(0, 500000) };
+        targetConnector = "Google Sheets"; action = "create_spreadsheet"; label = "Google Sheets spreadsheet";
+        payload = { title, values: content.split(/\r?\n/).filter(Boolean).slice(0, 500).map(line => line.split("\t").slice(0, 30)) };
+      } else if (/drive|text\s+file/.test(kind)) {
+        targetConnector = "Google Drive"; action = "upload_text_file"; label = "Google Drive text file";
+        payload = { name: /\.txt$/i.test(title) ? title : title + ".txt", content: content.slice(0, 500000) };
       } else {
-        action = "create_document"; label = "Google Doc";
+        targetConnector = "Google Docs"; action = "create_document"; label = "Google Doc";
         payload = { title, content };
       }
-      if (!window.confirm("Aidyvlo aapke Google account mein " + label + " create karega. Kya aap confirm karte hain?")) {
-        return "Action cancel kar diya gaya. Aapki Google account mein koi change nahi kiya.";
+
+      const accountLabel = isMicrosoft || microsoftNames.includes(targetConnector) ? "Microsoft account" : "Google account";
+      if (!window.confirm("Aidyvlo aapke " + accountLabel + " mein " + label + " create karega. Kya aap confirm karte hain?")) {
+        return "Action cancel kar diya gaya. Account mein koi change nahi kiya.";
       }
       try {
-        const result = await runGoogleAction(connector, action, payload);
+        const result = microsoftNames.includes(targetConnector)
+          ? await runMicrosoftAction(targetConnector, action, payload)
+          : await runGoogleAction(targetConnector, action, payload);
         const url = result.document?.documentId ? " · ID: " + result.document.documentId :
           result.presentation?.presentationUrl ? " · " + result.presentation.presentationUrl :
-          result.draftId ? " · Draft ID: " + result.draftId : "";
+          result.file?.webUrl ? " · " + result.file.webUrl :
+          result.draftId ? " · Draft ID: " + result.draftId :
+          result.draft?.id ? " · Draft ID: " + result.draft.id : "";
         return label + " successfully create ho gaya." + url +
-          (action === "create_draft" ? " Email sirf Drafts mein save hua hai; send nahi hua." : "");
+          (action === "create_draft" || action === "microsoft_create_draft" ? " Email sirf Drafts mein save hua hai; send nahi hua." : "");
       } catch (error) {
-        return connector + " action failed: " + friendlyError(error) +
-          ". Google connector authorize karein aur deployment check karein.";
+        return targetConnector + " action failed: " + friendlyError(error) +
+          ". Connector authorize karein aur Supabase Edge Function deploy status check karein.";
       }
     }
 
-    const readIntent = /\\b(show|list|read|check|find|search|open|fetch|summari[sz]e|recent|latest|upcoming)\\b|dikhao|batao|padho|dekhna|check karo|dikhana|nikalo|lao|kaun se|kya hai/i.test(lower);
+    const readIntent = /\b(show|list|read|check|find|search|open|fetch|summari[sz]e|recent|latest|upcoming)\b|dikhao|batao|padho|dekhna|check karo|dikhana|nikalo|lao|kaun se|kya hai/i.test(lower);
     if (!readIntent) return null;
     try {
-      const result = await runGoogleAction(connector, "list_recent", {});
+      const result = isMicrosoft
+        ? await runMicrosoftAction(connector, "list_recent", {})
+        : await runGoogleAction(connector, "list_recent", {});
       const items = Array.isArray(result.items) ? result.items : [];
       if (!items.length) return connector + ": account se koi recent item nahi mila.";
       const lines = items.slice(0, 8).map((item, index) => {
         const title = item.subject || item.name || item.summary || item.id || ("Item " + (index + 1));
-        const detail = item.from || item.start || item.modifiedTime || item.snippet || "";
+        const detail = item.from || item.start || item.modifiedTime || item.date || item.snippet || "";
         return (index + 1) + ". " + title + (detail ? " — " + detail : "");
       });
-      return connector + " se " + items.length + " recent item(s) mile:\\n" + lines.join("\\n");
+      return connector + " se " + items.length + " recent item(s) mile:\n" + lines.join("\n");
     } catch (error) {
       return connector + " automatic action nahi chala: " + friendlyError(error) +
         ". Connector ko authorize karein aur phir request dobara bhejein.";
     }
   }
-
   async function createGmailDraft() {
     const to = window.prompt("Draft recipient email (optional):") || "";
     const subject = window.prompt("Email subject:") || "";

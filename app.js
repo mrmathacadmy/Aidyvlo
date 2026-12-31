@@ -866,7 +866,6 @@
         input_language: inputLanguage,
         output_language: replyLanguage,
         ...(requestAction === "video" ? {
-          duration: "5",
           ratio: $("video-ratio")?.value || "16:9",
           resolution: $("video-resolution")?.value || "720p",
           output_language: replyLanguage
@@ -1434,7 +1433,6 @@
     try {
       const payload = { action: type, prompt };
       if (type === "video") {
-        payload.duration = "5";
         payload.ratio = $("video-ratio")?.value || "16:9";
         payload.resolution = $("video-resolution")?.value || "720p";
       }

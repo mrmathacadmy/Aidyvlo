@@ -1078,8 +1078,6 @@
   async function maybeRunGoogleConnectorFromChat(prompt) {
     const text = String(prompt || "").trim();
     const lower = text.toLowerCase();
-    const readIntent = /\\b(show|list|read|check|find|search|open|fetch|summari[sz]e|recent|latest|upcoming)\\b|dikhao|batao|padho|dekhna|check karo|dikhana|nikalo|lao|kaun se|kya hai/i.test(lower);
-    if (!readIntent) return null;
     const names = ["Google Drive", "Gmail", "Google Calendar", "Google Docs", "Google Sheets", "Google Slides", "Google Meet"];
     let connector = names.includes(activeConnectorForChat) ? activeConnectorForChat : "";
     if (!connector) {
@@ -1092,6 +1090,50 @@
       else if (/\\bgoogle meet\\b/.test(lower)) connector = "Google Meet";
     }
     if (!connector) return null;
+
+    const writeIntent = /\\b(create|make|draft|write|upload|add|schedule|book)\\b|banao|bana do|likho|taiyar karo|तैयार करो|बनाओ|बना दो/i.test(lower);
+    if (writeIntent) {
+      const typeMatch = lower.match(/(google\\s+doc(?:ument)?|document|docs|google\\s+slides?|presentation|drive\\s+text\\s+file|text\\s+file|gmail\\s+draft|email\\s+draft)/i);
+      const titleMatch = text.match(/(?:titled|named|called|title|naam|नाम)\\s*[:=-]?\\s*["“]?([^"”\\n]+?)["”]?(?=\\s+(?:with\\s+)?(?:content|text|body|message|first\\s+slide)\\s*[:=-]|$)/i);
+      const contentMatch = text.match(/(?:content|text|body|message|first\\s+slide)\\s*[:=-]\\s*([\\s\\S]+)/i);
+      if (!typeMatch || !titleMatch || !contentMatch || !titleMatch[1].trim() || !contentMatch[1].trim()) {
+        return "Main aapka request samajh gaya, lekin document/file/draft banane ke liye title aur content alag chahiye. Is format mein bhejein: Create Google Doc titled Project Plan with content: yahan poora content.";
+      }
+      const kind = typeMatch[1].toLowerCase();
+      const title = titleMatch[1].trim().slice(0, 180);
+      const content = contentMatch[1].trim().slice(0, 50000);
+      let action = "", payload = {}, label = "";
+      if (/gmail|email/.test(kind)) {
+        action = "create_draft"; label = "Gmail draft";
+        payload = { to: "", subject: title, message: content };
+      } else if (/slides|presentation/.test(kind)) {
+        action = "create_presentation"; label = "Google Slides presentation";
+        payload = { title, content: content.slice(0, 20000) };
+      } else if (/drive|text\\s+file/.test(kind)) {
+        action = "upload_text_file"; label = "Google Drive text file";
+        payload = { name: /\\.txt$/i.test(title) ? title : title + ".txt", content: content.slice(0, 500000) };
+      } else {
+        action = "create_document"; label = "Google Doc";
+        payload = { title, content };
+      }
+      if (!window.confirm("Aidyvlo aapke Google account mein " + label + " create karega. Kya aap confirm karte hain?")) {
+        return "Action cancel kar diya gaya. Aapki Google account mein koi change nahi kiya.";
+      }
+      try {
+        const result = await runGoogleAction(connector, action, payload);
+        const url = result.document?.documentId ? " · ID: " + result.document.documentId :
+          result.presentation?.presentationUrl ? " · " + result.presentation.presentationUrl :
+          result.draftId ? " · Draft ID: " + result.draftId : "";
+        return label + " successfully create ho gaya." + url +
+          (action === "create_draft" ? " Email sirf Drafts mein save hua hai; send nahi hua." : "");
+      } catch (error) {
+        return connector + " action failed: " + friendlyError(error) +
+          ". Google connector authorize karein aur deployment check karein.";
+      }
+    }
+
+    const readIntent = /\\b(show|list|read|check|find|search|open|fetch|summari[sz]e|recent|latest|upcoming)\\b|dikhao|batao|padho|dekhna|check karo|dikhana|nikalo|lao|kaun se|kya hai/i.test(lower);
+    if (!readIntent) return null;
     try {
       const result = await runGoogleAction(connector, "list_recent", {});
       const items = Array.isArray(result.items) ? result.items : [];

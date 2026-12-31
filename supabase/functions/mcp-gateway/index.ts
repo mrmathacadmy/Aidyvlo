@@ -81,7 +81,7 @@ async function initialize(config: ServerConfig) {
 Deno.serve(async (req) => {
   const origin = req.headers.get("Origin") || undefined;
   const allowedOrigins = (Deno.env.get("AIDYVLO_ALLOWED_ORIGINS") || "").split(",").map(value => value.trim()).filter(Boolean);
-  if (origin && (!allowedOrigins.length || !allowedOrigins.includes(origin))) return respond({ success: false, error: "Website origin is not approved." }, 403);
+  if (origin && (!allowedOrigins.length || !allowedOrigins.includes(origin))) return json({ success: false, error: "Website origin is not approved." }, 403, origin);
   const respond = (body: unknown, status = 200) => json(body, status, origin);
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders(origin) });
   if (req.method !== "POST") return respond({ success: false, error: "Method not allowed." }, 405);
@@ -90,21 +90,21 @@ Deno.serve(async (req) => {
 
   try {
     const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
-    if (!jwt) return json({ success: false, error: "Aidyvlo login required." }, 401);
+    if (!jwt) return respond({ success: false, error: "Aidyvlo login required." }, 401);
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-    if (!supabaseUrl || !anonKey) return json({ success: false, error: "Supabase function environment is incomplete." }, 500);
+    if (!supabaseUrl || !anonKey) return respond({ success: false, error: "Supabase function environment is incomplete." }, 500);
     const supabase = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: "Bearer " + jwt } }, auth: { persistSession: false, autoRefreshToken: false } });
     const { data: userData, error: authError } = await supabase.auth.getUser(jwt);
-    if (authError || !userData.user) return json({ success: false, error: "Invalid Aidyvlo session." }, 401);
+    if (authError || !userData.user) return respond({ success: false, error: "Invalid Aidyvlo session." }, 401);
 
     const body = await req.json();
-    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ success: false, error: "Invalid request body." }, 400);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return respond({ success: false, error: "Invalid request body." }, 400);
     const serverId = String(body?.server_id || "");
     const action = String(body?.action || "");
     const registry = parseRegistry();
     const config = registry[serverId];
-    if (!config || typeof config.url !== "string") return json({ success: false, error: "MCP server is not in the administrator-approved registry." }, 404);
+    if (!config || typeof config.url !== "string") return respond({ success: false, error: "MCP server is not in the administrator-approved registry." }, 404);
 
     const sessionId = await initialize(config);
     if (action === "list_tools") {
@@ -112,7 +112,7 @@ Deno.serve(async (req) => {
       const tools = Array.isArray(result.payload?.result?.tools) ? result.payload.result.tools : [];
       const approvedTools = Array.isArray(config.allowedTools) ? config.allowedTools : [];
       const allowed = tools.filter((tool: any) => approvedTools.includes(String(tool.name)));
-      return json({ success: true, server_id: serverId, tools: allowed.map((tool: any) => ({
+      return respond({ success: true, server_id: serverId, tools: allowed.map((tool: any) => ({
         name: String(tool.name || ""),
         description: String(tool.description || "").slice(0, 1200),
         inputSchema: tool.inputSchema || { type: "object", properties: {} },
@@ -123,23 +123,23 @@ Deno.serve(async (req) => {
     if (action === "call_tool") {
       const toolName = String(body?.tool_name || "");
       const args = body?.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments) ? body.arguments : {};
-      if (!/^[a-zA-Z0-9_.-]{1,128}$/.test(toolName)) return json({ success: false, error: "Invalid MCP tool name." }, 400);
-      if (new TextEncoder().encode(JSON.stringify(args)).length > 64_000) return json({ success: false, error: "Tool arguments exceed the 64 KB safety limit." }, 413);
+      if (!/^[a-zA-Z0-9_.-]{1,128}$/.test(toolName)) return respond({ success: false, error: "Invalid MCP tool name." }, 400);
+      if (new TextEncoder().encode(JSON.stringify(args)).length > 64_000) return respond({ success: false, error: "Tool arguments exceed the 64 KB safety limit." }, 413);
       if (!toolName || !Array.isArray(config.allowedTools) || !config.allowedTools.includes(toolName)) {
-        return json({ success: false, error: "This MCP tool is not approved for Aidyvlo." }, 403);
+        return respond({ success: false, error: "This MCP tool is not approved for Aidyvlo." }, 403);
       }
       const isWrite = Boolean(config.writeTools?.includes(toolName));
-      if (isWrite && body?.confirmed !== true) return json({ success: false, needs_confirmation: true, error: "User confirmation is required before this write action." }, 409);
+      if (isWrite && body?.confirmed !== true) return respond({ success: false, needs_confirmation: true, error: "User confirmation is required before this write action." }, 409);
       const result = await mcpRequest(config, "tools/call", { name: toolName, arguments: args }, sessionId || undefined);
       const toolResult = result.payload?.result;
-      if (toolResult?.isError) return json({ success: false, error: "MCP tool reported an execution error.", details: toolResult.content || [] }, 502);
-      return json({ success: true, server_id: serverId, tool_name: toolName, result: toolResult || null });
+      if (toolResult?.isError) return respond({ success: false, error: "MCP tool reported an execution error.", details: toolResult.content || [] }, 502);
+      return respond({ success: true, server_id: serverId, tool_name: toolName, result: toolResult || null });
     }
 
-    return json({ success: false, error: "Unsupported MCP gateway action." }, 400);
+    return respond({ success: false, error: "Unsupported MCP gateway action." }, 400);
   } catch (error) {
     // Keep remote server details out of public error responses; log only a short diagnostic server-side.
     console.error("MCP gateway request failed:", error instanceof Error ? error.message.slice(0, 300) : "unknown error");
-    return json({ success: false, error: "MCP request failed. Check the server configuration and function logs." }, 502);
+    return respond({ success: false, error: "MCP request failed. Check the server configuration and function logs." }, 502);
   }
 });

@@ -35,11 +35,11 @@ function base64UrlUtf8(value: string) {
   const bytes = new TextEncoder().encode(value);
   let binary = "";
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
 }
 
 function safeHeader(value: string) {
-  return value.replace(/[\\r\\n]/g, " ").trim();
+  return value.replace(/[\r\n]/g, " ").trim();
 }
 
 Deno.serve(async (req) => {
@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
 
   try {
     const authHeader = req.headers.get("Authorization") || "";
-    const jwt = authHeader.replace(/^Bearer\\s+/i, "");
+    const jwt = authHeader.replace(/^Bearer\s+/i, "");
     if (!jwt) return json({ success: false, error: "Authentication required." }, 401);
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
@@ -74,15 +74,15 @@ Deno.serve(async (req) => {
       const to = safeHeader(String(body?.to || ""));
       const subject = safeHeader(String(body?.subject || ""));
       const messageText = String(body?.message || "");
-      if (to && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to)) return json({ success: false, error: "Recipient email format invalid." }, 400);
+      if (to && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return json({ success: false, error: "Recipient email format invalid." }, 400);
       if (!subject || subject.length > 180 || !messageText.trim() || messageText.length > 20000) {
         return json({ success: false, error: "Subject and message are required; keep them within the allowed length." }, 400);
       }
       const encodedSubject = "=?UTF-8?B?" + btoa(String.fromCharCode(...new TextEncoder().encode(subject))) + "?=";
-      const rawEmail = (to ? "To: " + to + "\\r\\n" : "") +
-        "Subject: " + encodedSubject + "\\r\\n" +
-        "MIME-Version: 1.0\\r\\nContent-Type: text/plain; charset=UTF-8\\r\\nContent-Transfer-Encoding: 8bit\\r\\n\\r\\n" +
-        messageText.replace(/\\r?\\n/g, "\\r\\n");
+      const rawEmail = (to ? "To: " + to + "\r\n" : "") +
+        "Subject: " + encodedSubject + "\r\n" +
+        "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" +
+        messageText.replace(/\r?\n/g, "\r\n");
       const result = await googleRequest("https://gmail.googleapis.com/gmail/v1/users/me/drafts", providerToken, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: { raw: base64UrlUtf8(rawEmail) } }),
@@ -118,9 +118,9 @@ Deno.serve(async (req) => {
       }
       const boundary = "aidyvlo_" + crypto.randomUUID().replace(/-/g, "");
       const metadata = JSON.stringify({ name, mimeType: "text/plain" });
-      const multipart = "--" + boundary + "\\r\\nContent-Type: application/json; charset=UTF-8\\r\\n\\r\\n" +
-        metadata + "\\r\\n--" + boundary + "\\r\\nContent-Type: text/plain; charset=UTF-8\\r\\n\\r\\n" +
-        fileContent + "\\r\\n--" + boundary + "--";
+      const multipart = "--" + boundary + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
+        metadata + "\r\n--" + boundary + "\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n" +
+        fileContent + "\r\n--" + boundary + "--";
       const file = await googleRequest("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType", providerToken, {
         method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + boundary }, body: multipart,
       });

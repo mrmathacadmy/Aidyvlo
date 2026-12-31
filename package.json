@@ -2,7 +2,7 @@
   "name": "aidyvlo-qa-runner",
   "private": true,
   "scripts": {
-    "test:syntax": "node scripts/check-syntax.js",
+    "test:syntax": "node scripts/check-syntax.js && node scripts/check-mcp-contract.js",
     "test:qa": "playwright test",
     "test": "npm run test:syntax && npm run test:qa"
   },

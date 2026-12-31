@@ -1,0 +1,33 @@
+name: Aidyvlo security checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  static-and-edge-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check frontend JavaScript syntax
+        run: node scripts/check-syntax.js
+      - name: Check connector and MCP security contracts
+        run: node scripts/check-mcp-contract.js
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Supabase Edge Functions
+        run: |
+          deno check --no-lock supabase/functions/mcp-gateway/index.ts
+          deno check --no-lock supabase/functions/connector-gateway/index.ts

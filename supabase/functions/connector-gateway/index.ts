@@ -72,6 +72,19 @@ Deno.serve(async (req) => {
     });
     const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
     if (userError || !userData.user) return respond({ success: false, error: "Invalid or expired Aidyvlo session." }, 401);
+    
+    const { data: rateAllowed, error: rateError } = await supabase.rpc("aidyvlo_consume_rate_limit", {
+      p_scope: "connector-gateway",
+      p_limit: 30,
+      p_window_seconds: 60,
+    });
+    if (rateError) {
+      console.error("Rate limiter unavailable:", rateError.message.slice(0, 200));
+      return respond({ success: false, error: "Security rate limiter is unavailable. Please retry later." }, 503);
+    }
+    if (rateAllowed !== true) {
+      return respond({ success: false, error: "Too many requests. Please wait one minute and try again." }, 429);
+    }
 
     const rawBody = await req.text();
     if (new TextEncoder().encode(rawBody).length > 600_000) return respond({ success: false, error: "Request body exceeds the 600 KB safety limit." }, 413);

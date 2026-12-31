@@ -102,6 +102,7 @@ Deno.serve(async (req) => {
         name: String(tool.name || ""),
         description: String(tool.description || "").slice(0, 1200),
         inputSchema: tool.inputSchema || { type: "object", properties: {} },
+        requires_confirmation: Array.isArray(config.writeTools) && config.writeTools.includes(String(tool.name)),
       })) });
     }
 

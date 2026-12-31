@@ -127,6 +127,78 @@ Deno.serve(async (req) => {
       return json({ success: true, connector, action, file: { id: file.id, name: file.name, mimeType: file.mimeType } });
     }
 
+    if (action === "create_document" && connector === "Google Docs") {
+      const title = String(body?.title || "").trim();
+      const content = String(body?.content || "");
+      if (!title || title.length > 180 || !content.trim() || content.length > 50000) {
+        return json({ success: false, error: "Document title and content are required; maximum content size is 50 KB." }, 400);
+      }
+      const doc = await googleRequest("https://docs.googleapis.com/v1/documents", providerToken, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      await googleRequest("https://docs.googleapis.com/v1/documents/" + encodeURIComponent(doc.documentId) + ":batchUpdate", providerToken, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requests: [{ insertText: { location: { index: 1 }, text: content } }] }),
+      });
+      return json({ success: true, connector, action, document: { documentId: doc.documentId, title: doc.title } });
+    }
+
+    if (action === "create_spreadsheet" && connector === "Google Sheets") {
+      const title = String(body?.title || "").trim();
+      const values = body?.values;
+      if (!title || title.length > 180 || !Array.isArray(values) || !values.length || values.length > 500 ||
+          values.some((row: unknown) => !Array.isArray(row) || row.length > 30 ||
+            row.some((cell: unknown) => !["string", "number", "boolean"].includes(typeof cell)))) {
+        return json({ success: false, error: "Provide a title and a table of up to 500 rows and 30 columns." }, 400);
+      }
+      const spreadsheet = await googleRequest("https://sheets.googleapis.com/v4/spreadsheets", providerToken, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ properties: { title } }),
+      });
+      const sheetTitle = spreadsheet.sheets?.[0]?.properties?.title || "Sheet1";
+      const range = "'" + String(sheetTitle).replace(/'/g, "''") + "'!A1";
+      await googleRequest("https://sheets.googleapis.com/v4/spreadsheets/" + encodeURIComponent(spreadsheet.spreadsheetId) +
+        "/values/" + encodeURIComponent(range) + "?valueInputOption=USER_ENTERED", providerToken, {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ values }),
+      });
+      return json({ success: true, connector, action, spreadsheet: {
+        spreadsheetId: spreadsheet.spreadsheetId, title: spreadsheet.properties?.title || title,
+        spreadsheetUrl: spreadsheet.spreadsheetUrl,
+      } });
+    }
+
+    if (action === "create_presentation" && connector === "Google Slides") {
+      const title = String(body?.title || "").trim();
+      const content = String(body?.content || "");
+      if (!title || title.length > 180 || !content.trim() || content.length > 20000) {
+        return json({ success: false, error: "Presentation title and first slide text are required; maximum text size is 20 KB." }, 400);
+      }
+      const presentation = await googleRequest("https://slides.googleapis.com/v1/presentations", providerToken, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title }),
+      });
+      const slideId = "aidyvlo_slide_" + crypto.randomUUID().replace(/-/g, "");
+      const shapeId = "aidyvlo_text_" + crypto.randomUUID().replace(/-/g, "");
+      await googleRequest("https://slides.googleapis.com/v1/presentations/" + encodeURIComponent(presentation.presentationId) + ":batchUpdate", providerToken, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requests: [
+          { createSlide: { objectId: slideId, slideLayoutReference: { predefinedLayout: "BLANK" } } },
+          { createShape: { objectId: shapeId, shapeType: "TEXT_BOX", elementProperties: {
+            pageObjectId: slideId,
+            size: { width: { magnitude: 600, unit: "PT" }, height: { magnitude: 300, unit: "PT" } },
+            transform: { scaleX: 1, scaleY: 1, translateX: 45, translateY: 60, unit: "PT" },
+          } } },
+          { insertText: { objectId: shapeId, text: content } },
+        ] }),
+      });
+      return json({ success: true, connector, action, presentation: {
+        presentationId: presentation.presentationId, title: presentation.title,
+        presentationUrl: "https://docs.google.com/presentation/d/" + presentation.presentationId + "/edit",
+      } });
+    }
+
     if (action !== "list_recent" || !endpoints[connector]) {
       return json({ success: false, error: "Unsupported connector action." }, 400);
     }

@@ -14,7 +14,7 @@ This function is an administrator-configured remote MCP bridge. It is not a publ
 ## Configure
 
 1. Deploy `supabase/functions/mcp-gateway/index.ts` as the Supabase Edge Function named `mcp-gateway`.
-2. In Supabase Edge Function secrets, set `AIDYVLO_MCP_SERVERS` to a JSON object. Example with a placeholder only:
+2. In Supabase Edge Function secrets, set `AIDYVLO_MCP_ALLOWED_HOSTS` to a comma-separated list of exact approved hostnames (for example `mcp.example.com`). The gateway rejects every host not on this list and does not follow redirects.\n3. Set `AIDYVLO_MCP_SERVERS` to a JSON object. Example with a placeholder only:
 
 ```json
 {

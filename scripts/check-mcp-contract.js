@@ -10,6 +10,8 @@ const checks = [
   ["Gateway requires HTTPS", /url\.protocol !== "https:"/],
   ["Gateway enforces an exact host allowlist", /AIDYVLO_MCP_ALLOWED_HOSTS/],
   ["Gateway rejects redirects", /redirect: "error"/],
+  ["Both gateways send no-store and nosniff headers", /Cache-Control.*no-store/.test(gateway) && /X-Content-Type-Options.*nosniff/.test(gateway) && /Cache-Control.*no-store/.test(connector) && /X-Content-Type-Options.*nosniff/.test(connector) ? /Cache-Control.*no-store/ : /$^/],
+  ["Rejected origins are not reflected in CORS headers", !/not approved\." }, 403, origin\)/.test(gateway) && !/not approved\." }, 403, origin\)/.test(connector) ? /not approved/ : /$^/],
   ["Both gateways enforce exact browser origin allowlists", /AIDYVLO_ALLOWED_ORIGINS/.test(gateway) && /AIDYVLO_ALLOWED_ORIGINS/.test(connector) ? /AIDYVLO_ALLOWED_ORIGINS/ : /$^/],
   ["MCP request and tool argument sizes are bounded", /128_000/.test(gateway) && /64_000/.test(gateway) ? /128_000/ : /$^/],
   ["MCP response size and timeout are bounded", /1_000_000/.test(gateway) && /AbortSignal\.timeout\(20000\)/.test(gateway) ? /1_000_000/ : /$^/],

@@ -27,10 +27,10 @@ This function is an administrator-configured remote MCP bridge. It is not a publ
 }
 ```
 
-3. Replace the placeholder URL/token using a server you control or have permission to use. Do not commit real tokens to GitHub or send them in chat.
-4. Keep `allowedTools` limited to the exact tools approved for this project. Tools absent from that list cannot be discovered or called through this gateway.
-5. Add write-capable tool names to `writeTools` only when required. The caller must obtain clear user confirmation and pass `confirmed: true`.
-6. Test with a non-sensitive read-only MCP server first.
+4. Set `AIDYVLO_ALLOWED_ORIGINS` to the exact Aidyvlo website origin(s), comma-separated, such as `https://your-domain.example`. Browser requests are rejected unless their Origin exactly matches this list. Include the preview and production origins you actually use.\n5. Replace the placeholder URL/token using a server you control or have permission to use. Do not commit real tokens to GitHub or send them in chat.
+6. Keep `allowedTools` limited to the exact tools approved for this project. Tools absent from that list cannot be discovered or called through this gateway.
+7. Add write-capable tool names to `writeTools` only when required. The caller must obtain clear user confirmation and pass `confirmed: true`. Requests are capped at 128 KB, tool arguments at 64 KB, remote responses at 1 MB, and remote calls time out after 20 seconds.
+8. Test with a non-sensitive read-only MCP server first.
 
 ## Request contract
 

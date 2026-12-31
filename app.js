@@ -1102,6 +1102,7 @@
       const kind = typeMatch[1].toLowerCase();
       if (/gmail|email/.test(kind)) connector = "Gmail";
       else if (/slides|presentation/.test(kind)) connector = "Google Slides";
+      else if (/sheets|spreadsheet|sheet/.test(kind)) connector = "Google Sheets";
       else if (/drive|text\\s+file/.test(kind)) connector = "Google Drive";
       else connector = "Google Docs";
       const title = titleMatch[1].trim().slice(0, 180);
@@ -1113,6 +1114,9 @@
       } else if (/slides|presentation/.test(kind)) {
         action = "create_presentation"; label = "Google Slides presentation";
         payload = { title, content: content.slice(0, 20000) };
+      } else if (/sheets|spreadsheet|sheet/.test(kind)) {
+        action = "create_spreadsheet"; label = "Google Sheets spreadsheet";
+        payload = { title, values: content.split(/\\r?\\n/).filter(Boolean).slice(0, 500).map(line => line.split("\\t").slice(0, 30)) };
       } else if (/drive|text\\s+file/.test(kind)) {
         action = "upload_text_file"; label = "Google Drive text file";
         payload = { name: /\\.txt$/i.test(title) ? title : title + ".txt", content: content.slice(0, 500000) };

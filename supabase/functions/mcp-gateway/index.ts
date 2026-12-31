@@ -1,0 +1,127 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+});
+
+type ServerConfig = {
+  url: string;
+  bearerToken?: string;
+  allowedTools?: string[];
+  writeTools?: string[];
+};
+
+function parseRegistry(): Record<string, ServerConfig> {
+  const raw = Deno.env.get("AIDYVLO_MCP_SERVERS") || "{}";
+  const parsed = JSON.parse(raw);
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("AIDYVLO_MCP_SERVERS must be a JSON object.");
+  return parsed as Record<string, ServerConfig>;
+}
+
+function safeServerUrl(value: string): URL {
+  const url = new URL(value);
+  if (url.protocol !== "https:") throw new Error("MCP server URLs must use HTTPS.");
+  if (url.username || url.password) throw new Error("Credentials must not be embedded in MCP URLs.");
+  if (["localhost", "127.0.0.1", "::1"].includes(url.hostname)) throw new Error("Local MCP servers are not allowed.");
+  return url;
+}
+
+async function mcpRequest(config: ServerConfig, method: string, params?: unknown, sessionId?: string) {
+  const url = safeServerUrl(config.url);
+  const headers = new Headers({
+    "Content-Type": "application/json",
+    "Accept": "application/json, text/event-stream",
+  });
+  if (config.bearerToken) headers.set("Authorization", "Bearer " + config.bearerToken);
+  if (sessionId) headers.set("Mcp-Session-Id", sessionId);
+
+  const response = await fetch(url.toString(), {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ jsonrpc: "2.0", id: crypto.randomUUID(), method, ...(params === undefined ? {} : { params }) }),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error("MCP server returned HTTP " + response.status + ".");
+  const nextSession = response.headers.get("Mcp-Session-Id") || sessionId;
+  const type = response.headers.get("content-type") || "";
+  const raw = await response.text();
+  let payload: any = null;
+  if (type.includes("text/event-stream")) {
+    const dataLines = raw.split(/\r?\n/).filter(line => line.startsWith("data:")).map(line => line.slice(5).trim());
+    for (const line of dataLines) { try { const parsed = JSON.parse(line); if (parsed.id) payload = parsed; } catch (_) {} }
+  } else {
+    try { payload = raw ? JSON.parse(raw) : null; } catch (_) { throw new Error("MCP server returned invalid JSON."); }
+  }
+  if (payload?.error) throw new Error(String(payload.error.message || "MCP JSON-RPC error."));
+  return { payload, sessionId: nextSession };
+}
+
+async function initialize(config: ServerConfig) {
+  const init = await mcpRequest(config, "initialize", {
+    protocolVersion: "2025-03-26",
+    capabilities: {},
+    clientInfo: { name: "Aidyvlo", version: "1.0.0" },
+  });
+  await mcpRequest(config, "notifications/initialized", undefined, init.sessionId || undefined).catch(() => null);
+  return init.sessionId;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (req.method !== "POST") return json({ success: false, error: "Method not allowed." }, 405);
+
+  try {
+    const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    if (!jwt) return json({ success: false, error: "Aidyvlo login required." }, 401);
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+    if (!supabaseUrl || !anonKey) return json({ success: false, error: "Supabase function environment is incomplete." }, 500);
+    const supabase = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: "Bearer " + jwt } }, auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: userData, error: authError } = await supabase.auth.getUser(jwt);
+    if (authError || !userData.user) return json({ success: false, error: "Invalid Aidyvlo session." }, 401);
+
+    const body = await req.json();
+    const serverId = String(body?.server_id || "");
+    const action = String(body?.action || "");
+    const registry = parseRegistry();
+    const config = registry[serverId];
+    if (!config || typeof config.url !== "string") return json({ success: false, error: "MCP server is not in the administrator-approved registry." }, 404);
+
+    const sessionId = await initialize(config);
+    if (action === "list_tools") {
+      const result = await mcpRequest(config, "tools/list", {}, sessionId || undefined);
+      const tools = Array.isArray(result.payload?.result?.tools) ? result.payload.result.tools : [];
+      const allowed = config.allowedTools ? tools.filter((tool: any) => config.allowedTools!.includes(String(tool.name))) : tools;
+      return json({ success: true, server_id: serverId, tools: allowed.map((tool: any) => ({
+        name: String(tool.name || ""),
+        description: String(tool.description || "").slice(0, 1200),
+        inputSchema: tool.inputSchema || { type: "object", properties: {} },
+      })) });
+    }
+
+    if (action === "call_tool") {
+      const toolName = String(body?.tool_name || "");
+      const args = body?.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments) ? body.arguments : {};
+      if (!toolName || (config.allowedTools && !config.allowedTools.includes(toolName))) {
+        return json({ success: false, error: "This MCP tool is not approved for Aidyvlo." }, 403);
+      }
+      const isWrite = Boolean(config.writeTools?.includes(toolName));
+      if (isWrite && body?.confirmed !== true) return json({ success: false, needs_confirmation: true, error: "User confirmation is required before this write action." }, 409);
+      const result = await mcpRequest(config, "tools/call", { name: toolName, arguments: args }, sessionId || undefined);
+      const toolResult = result.payload?.result;
+      if (toolResult?.isError) return json({ success: false, error: "MCP tool reported an execution error.", details: toolResult.content || [] }, 502);
+      return json({ success: true, server_id: serverId, tool_name: toolName, result: toolResult || null });
+    }
+
+    return json({ success: false, error: "Unsupported MCP gateway action." }, 400);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unexpected MCP gateway error.";
+    return json({ success: false, error: message }, 502);
+  }
+});

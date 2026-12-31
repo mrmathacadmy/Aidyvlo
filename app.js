@@ -1011,6 +1011,45 @@
     return getAddedConnectors().some(item => item.name === name && item.status === "connected") ? "connected" : "not_connected";
   }
 
+  const GOOGLE_WORKSPACE_SCOPES = {
+    "Google Drive": "https://www.googleapis.com/auth/drive.file",
+    "Gmail": "https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.readonly",
+    "Google Calendar": "https://www.googleapis.com/auth/calendar.events",
+    "Google Docs": "https://www.googleapis.com/auth/documents",
+    "Google Sheets": "https://www.googleapis.com/auth/spreadsheets",
+    "Google Slides": "https://www.googleapis.com/auth/presentations",
+    "Google Meet": "https://www.googleapis.com/auth/calendar.events"
+  };
+
+  async function authorizeGoogleConnector(name) {
+    if (!db || !currentUser) {
+      showMessage("app-message", "Google account link karne se pehle Aidyvlo mein login karein.");
+      return;
+    }
+    const scope = GOOGLE_WORKSPACE_SCOPES[name];
+    if (!scope) {
+      showMessage("app-message", name + " ke liye alag provider authorization setup chahiye.");
+      return;
+    }
+    if (typeof db.auth.linkIdentity !== "function") {
+      showMessage("app-message", "Supabase SDK identity linking support nahi kar rahi. SDK configuration check karein.");
+      return;
+    }
+    try {
+      showMessage("app-message", name + ": Google authorization khul raha hai. Consent screen par permissions review karein.");
+      const { error } = await db.auth.linkIdentity({
+        provider: "google",
+        options: {
+          scopes: scope,
+          redirectTo: window.location.origin + window.location.pathname
+        }
+      });
+      if (error) throw error;
+    } catch (error) {
+      showMessage("app-message", "Google authorization start nahi hua: " + friendlyError(error) + ". Supabase Auth mein Google provider aur redirect URL configure hona zaroori hai.");
+    }
+  }
+
   function getAddedConnectors() {
     try { const value=JSON.parse(localStorage.getItem(CONNECTOR_STORAGE_KEY)||"[]"); return Array.isArray(value)?value:[]; }
     catch (_) { return []; }
@@ -1050,6 +1089,7 @@
       const actions=document.createElement("div");actions.className="connector-actions";
       const use=document.createElement("button");use.type="button";use.className="connector-use";use.textContent="Use in chat";use.addEventListener("click",()=>useConnectorInChat(item.name));
       const remove=document.createElement("button");remove.type="button";remove.className="connector-remove";remove.textContent="Remove";remove.addEventListener("click",()=>{saveAddedConnectors(getAddedConnectors().filter(x=>x.name!==item.name));openConnectors();});
+      if (GOOGLE_WORKSPACE_SCOPES[item.name]) { const connect=document.createElement("button"); connect.type="button"; connect.className="connector-use"; connect.textContent="Authorize Google"; connect.addEventListener("click",()=>authorizeGoogleConnector(item.name)); actions.appendChild(connect); }
       actions.append(use,remove);row.append(info,actions);addedSection.appendChild(row);
     });
     host.appendChild(addedSection);

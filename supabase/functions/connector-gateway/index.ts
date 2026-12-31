@@ -67,7 +67,76 @@ Deno.serve(async (req) => {
     const action = String(body?.action || "");
     const providerToken = String(body?.provider_token || "");
     if (!providerToken || providerToken.length > 12000) {
-      return json({ success: false, error: "Google authorization token missing. Re-authorize the connector." }, 400);
+      return json({ success: false, error: "Provider authorization token missing. Re-authorize the connector." }, 400);
+    }
+
+    const isMicrosoftConnector = ["Microsoft OneDrive", "Outlook", "Excel", "Word"].includes(connector);
+    if (isMicrosoftConnector) {
+      const graph = async (url: string, init: RequestInit = {}) => {
+        const headers = new Headers(init.headers || {});
+        headers.set("Authorization", "Bearer " + providerToken);
+        const response = await fetch(url, { ...init, headers });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data?.error?.message || "Microsoft Graph request failed (" + response.status + ").");
+        return data;
+      };
+
+      if (action === "list_recent") {
+        if (connector === "Outlook") {
+          const result = await graph("https://graph.microsoft.com/v1.0/me/messages?$top=8&$select=id,subject,from,receivedDateTime,bodyPreview&$orderby=receivedDateTime%20desc");
+          const items = (result.value || []).map((mail: Record<string, any>) => ({
+            id: mail.id, subject: mail.subject || "(No subject)",
+            from: mail.from?.emailAddress?.address || "",
+            date: mail.receivedDateTime || "", snippet: mail.bodyPreview || "",
+          }));
+          return json({ success: true, connector, action, items, count: items.length });
+        }
+        const result = await graph("https://graph.microsoft.com/v1.0/me/drive/root/children?$top=12&$select=id,name,size,lastModifiedDateTime,webUrl,file,folder&$orderby=lastModifiedDateTime%20desc");
+        const items = (result.value || []).map((file: Record<string, any>) => ({
+          id: file.id, name: file.name, size: file.size,
+          modifiedTime: file.lastModifiedDateTime, webUrl: file.webUrl,
+          mimeType: file.file?.mimeType || (file.folder ? "folder" : ""),
+        }));
+        return json({ success: true, connector, action, items, count: items.length });
+      }
+
+      if (action === "microsoft_create_draft" && connector === "Outlook") {
+        const subject = safeHeader(String(body?.subject || ""));
+        const messageText = String(body?.message || "");
+        const to = safeHeader(String(body?.to || ""));
+        if (!subject || subject.length > 180 || !messageText.trim() || messageText.length > 20000 ||
+            (to && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(to))) {
+          return json({ success: false, error: "Valid draft subject, message and optional recipient are required." }, 400);
+        }
+        const draft = await graph("https://graph.microsoft.com/v1.0/me/messages", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            subject, body: { contentType: "Text", content: messageText },
+            ...(to ? { toRecipients: [{ emailAddress: { address: to } }] } : {}),
+          }),
+        });
+        return json({ success: true, connector, action, draft: { id: draft.id, subject: draft.subject, isDraft: draft.isDraft } });
+      }
+
+      if (action === "microsoft_upload_file" && ["Microsoft OneDrive", "Excel", "Word"].includes(connector)) {
+        const name = safeHeader(String(body?.name || ""));
+        const content = String(body?.content || "");
+        const contentType = String(body?.content_type || "text/plain");
+        if (!name || name.length > 180 || name.includes("/") || name.includes("\\") ||
+            !content.trim() || content.length > 500000 ||
+            !["text/plain", "text/csv", "text/html"].includes(contentType)) {
+          return json({ success: false, error: "Valid file name and text content are required; maximum size is 500 KB." }, 400);
+        }
+        const url = "https://graph.microsoft.com/v1.0/me/drive/root:/" + encodeURIComponent(name) + ":/content";
+        const uploaded = await graph(url, {
+          method: "PUT", headers: { "Content-Type": contentType }, body: content,
+        });
+        return json({ success: true, connector, action, file: {
+          id: uploaded.id, name: uploaded.name, webUrl: uploaded.webUrl,
+          size: uploaded.size,
+        } });
+      }
+      return json({ success: false, error: "Unsupported Microsoft connector action." }, 400);
     }
 
     if (action === "create_draft" && connector === "Gmail") {

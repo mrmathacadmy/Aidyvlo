@@ -14,7 +14,8 @@ This function is an administrator-configured remote MCP bridge. It is not a publ
 ## Configure
 
 1. Deploy `supabase/functions/mcp-gateway/index.ts` as the Supabase Edge Function named `mcp-gateway`.
-2. In Supabase Edge Function secrets, set `AIDYVLO_MCP_ALLOWED_HOSTS` to a comma-separated list of exact approved hostnames (for example `mcp.example.com`). The gateway rejects every host not on this list and does not follow redirects.\n3. Set `AIDYVLO_MCP_SERVERS` to a JSON object. Example with a placeholder only:
+2. In Supabase Edge Function secrets, set `AIDYVLO_MCP_ALLOWED_HOSTS` to a comma-separated list of exact approved hostnames (for example `mcp.example.com`). The gateway rejects every host not on this list and does not follow redirects.
+3. Set `AIDYVLO_MCP_SERVERS` to a JSON object. Example with a placeholder only:
 
 ```json
 {
@@ -27,7 +28,8 @@ This function is an administrator-configured remote MCP bridge. It is not a publ
 }
 ```
 
-4. Set `AIDYVLO_ALLOWED_ORIGINS` to the exact Aidyvlo website origin(s), comma-separated, such as `https://your-domain.example`. Browser requests are rejected unless their Origin exactly matches this list. Include the preview and production origins you actually use.\n5. Replace the placeholder URL/token using a server you control or have permission to use. Do not commit real tokens to GitHub or send them in chat.
+4. Set `AIDYVLO_ALLOWED_ORIGINS` to the exact Aidyvlo website origin(s), comma-separated, such as `https://your-domain.example`. Browser requests are rejected unless their Origin exactly matches this list. Include the preview and production origins you actually use.
+5. Replace the placeholder URL/token using a server you control or have permission to use. Do not commit real tokens to GitHub or send them in chat.
 6. Keep `allowedTools` limited to the exact tools approved for this project. Tools absent from that list cannot be discovered or called through this gateway.
 7. Add write-capable tool names to `writeTools` only when required. The caller must obtain clear user confirmation and pass `confirmed: true`. Requests are capped at 128 KB, tool arguments at 64 KB, remote responses at 1 MB, and remote calls time out after 20 seconds.
 8. Test with a non-sensitive read-only MCP server first.
@@ -64,6 +66,8 @@ Call an approved write tool only after a user confirmation step:
   "confirmed": true
 }
 ```
+
+The same `AIDYVLO_ALLOWED_ORIGINS` secret is required by the existing `connector-gateway` function too. Configure it on both deployed functions. Both gateways reject unknown browser origins; the MCP gateway also caps requests at 128 KB, arguments at 64 KB, responses at 1 MB, and remote calls at 20 seconds. The connector gateway caps request bodies at 600 KB and outbound Google/Microsoft calls at 15 seconds, rejects redirects, and returns sanitized errors.
 
 ## Important current limitations
 

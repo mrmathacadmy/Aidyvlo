@@ -30,6 +30,7 @@
     {id:"presentation",name:"Presentation Maker",group:"Productivity",desc:"Create slide-by-slide presentation content.",action:"chat",prefix:"Create a presentation outline with slide titles, bullets and speaker notes.\n\n"},
     {id:"portfolio",name:"Resume & Portfolio Studio",group:"Productivity",desc:"Draft resumes, portfolios and project descriptions.",action:"chat",prefix:"Help draft an honest resume or portfolio using only details supplied by the user.\n\n"},
     {id:"support",name:"Customer Support Assistant",group:"Business",desc:"Draft help-center answers and support workflows.",action:"chat",prefix:"Draft clear customer support replies and escalation steps. Do not send them.\n\n"},
+    {id:"voice-calls",name:"AI Voice Call Studio",group:"Business",desc:"Create consent-first call scripts, IVR flows and human handoff plans. Real calls need a configured telephony provider.",action:"chat",prefix:"Create call scripts and call-flow plans only. Never claim to place, receive, record or transcribe a real phone call. Require clear notice and consent before recording; provide a human handoff path.\\n\\n"},
     {id:"database",name:"Database Assistant",group:"Build & Test",desc:"Plan schemas, SQL migrations and safe database checks.",action:"chat",prefix:"Act as a database engineer. Prefer additive migrations, RLS and backups. Do not claim SQL was executed.\n\n"},
     {id:"language",name:"Global Language Studio",group:"Productivity",desc:"Translate and localize content across languages.",action:"chat",prefix:"Translate and localize naturally while preserving meaning.\n\n"},
     {id:"growth",name:"Growth Analytics",group:"Business",desc:"Interpret metrics and suggest measurable experiments.",action:"chat",prefix:"Analyze the supplied metrics, distinguish correlation from causation and propose measurable experiments.\n\n"},
@@ -58,7 +59,8 @@
     ads:[["product","Product / service","text"],["audience","Audience","text"],["platform","Ad platform","select",["YouTube","Instagram","Facebook","Search"]]],
     presentation:[["topic","Topic","text"],["audience","Audience","text"],["slides","Slide count","select",["5","8","10","12","15"]]],
     portfolio:[["role","Role / field","text"],["skills","Skills and experience","textarea"],["projects","Projects / achievements","textarea"]],
-    support:[["product","Product / service","text"],["issue","Customer question / issue","textarea"],["knowledge","Approved FAQ / product information","textarea"],["policy","Support policy / escalation rules","textarea"]],
+    support:[["product","Product / service","text"],["channel","Support channel","select",["Website chat","Email","WhatsApp draft","Phone-call script"]],["priority","Issue priority","select",["Normal","Urgent","Billing / payment","Privacy / account security","Safety concern"]],["issue","Customer question / issue","textarea"],["knowledge","Approved FAQ / product information","textarea"],["policy","Support policy / escalation rules","textarea"],["language","Reply language","select",["Match customer","Hindi","English","Hinglish"]],["tone","Reply tone","select",["Warm and clear","Professional","Brief and direct"]]],
+    "voice-calls":[["callType","Call direction","select",["Inbound support","Outbound follow-up (only with permission)","IVR / phone menu"]],["business","Business / service name","text"],["purpose","Call purpose","textarea"],["knownInfo","Verified information the agent may share","textarea"],["consent","Recording / transcription","select",["No recording","Only after clear notice and consent"]],["handoff","Human handoff route","text"],["language","Call language","select",["Hindi","English","Hinglish","Match caller"]]],
     database:[["db","Database","select",["Supabase/PostgreSQL","MySQL","SQLite","MongoDB"]],["task","Task","select",["Schema","SQL query","Migration","RLS","Debug error"]],["details","Schema / error details","textarea"]],
     language:[["from","From language","text"],["to","To language","text"],["content","Text to translate","textarea"],["tone","Tone","select",["Natural","Formal","Friendly","Simple"]]],
     growth:[["channel","Platform / channel","text"],["goal","Growth goal","select",["Reach","Engagement","Retention","Conversions"]],["metrics","Metrics / analytics","textarea"]]
@@ -83,6 +85,15 @@
       "- Do not claim a complaint was filed, refund issued, order changed, call made or message sent unless confirmed by the system.",
       "- For billing disputes, safety concerns, privacy requests or sensitive account matters, prepare a concise human-agent handoff."
     ].join("\n"),
+    "voice-calls": [
+      "CONSENT-FIRST VOICE CALL PLANNING:",
+      "- Produce scripts, IVR menus, text call-routing plans and human handoff checklists only.",
+      "- Never claim to dial, answer, record, monitor or transcribe a real call.",
+      "- State caller identity and purpose clearly; do not impersonate a human or organization.",
+      "- Recording or transcription requires clear advance notice and consent, subject to applicable law.",
+      "- Offer a human agent or a way to end the call; never pressure callers or collect sensitive secrets.",
+      "- Never ask for passwords, OTPs, full card numbers or authentication tokens."
+    ].join("\\n"),
     learning: [
       "SYLLABUS-BOUNDED TEACHING MODE:",
       "- Teach only the stated subject, level and supplied syllabus/chapters.",
@@ -119,6 +130,7 @@
     presentation:"Build a logical narrative with slide titles, concise bullets, visual suggestions, speaker notes and conclusion.",
     portfolio:"Use supplied facts only; quantify only with evidence and create achievement-focused professional copy.",
     support:"Answer only from approved business knowledge; give a concise answer and next step; escalate missing policy information and never promise outcomes.",
+    "voice-calls":"Create concise call scripts with greeting, purpose, identity/consent notice, intent capture, verified answer, fallback, human handoff and polite close. Clearly label as a script, not a live call.",
     database:"Prefer additive migrations; explain schema, indexes, constraints, RLS, backups and rollback; mark destructive SQL and never claim execution.",
     language:"Preserve meaning, names, numbers and tone; explain ambiguity and localize naturally without adding facts.",
     growth:"Analyze baseline, funnel and metrics; propose experiments with hypothesis, metric, duration and decision rule; avoid causal overclaims.",
@@ -134,6 +146,7 @@
   ].join("\n");
   // Read-only manifest for the Automation dashboard; it reports configuration, not provider health.
   const MODULE_SPECIAL_INPUT_MODES = {
+    "voice-calls": "Call script and IVR planning form",
     documents: "Document upload",
     data: "Dataset upload",
     doctor: "Transcript and context review",

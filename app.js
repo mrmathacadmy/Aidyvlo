@@ -1021,6 +1021,33 @@
     "Google Meet": "https://www.googleapis.com/auth/calendar.events"
   };
 
+
+  async function testGoogleConnector(name) {
+    if (!db || !currentUser) { showMessage("app-message", "Pehle Aidyvlo mein login karein."); return; }
+    try {
+      const { data: sessionData, error: sessionError } = await db.auth.getSession();
+      if (sessionError) throw sessionError;
+      const providerToken = sessionData.session?.provider_token;
+      if (!providerToken) {
+        showMessage("app-message", "Google session token nahi mila. Authorize Google par dobara click karke consent complete karein.");
+        return;
+      }
+      showMessage("app-message", name + " account check ho raha hai...");
+      const { data, error } = await db.functions.invoke("connector-gateway", {
+        body: { connector: name, action: "list_recent" , provider_token: providerToken }
+      });
+      if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || "Connector request failed.");
+      const count = Array.isArray(data.items) ? data.items.length : 0;
+      showMessage("app-message", name + " connected. Read-only test successful; " + count + " item(s) returned.");
+      const saved=getAddedConnectors().map(item=>item.name===name?{...item,status:"connected",lastCheckedAt:new Date().toISOString()}:item);
+      saveAddedConnectors(saved);
+      openConnectors();
+    } catch (error) {
+      showMessage("app-message", name + " check failed: " + friendlyError(error));
+    }
+  }
+
   async function authorizeGoogleConnector(name) {
     if (!db || !currentUser) {
       showMessage("app-message", "Google account link karne se pehle Aidyvlo mein login karein.");
@@ -1089,7 +1116,7 @@
       const actions=document.createElement("div");actions.className="connector-actions";
       const use=document.createElement("button");use.type="button";use.className="connector-use";use.textContent="Use in chat";use.addEventListener("click",()=>useConnectorInChat(item.name));
       const remove=document.createElement("button");remove.type="button";remove.className="connector-remove";remove.textContent="Remove";remove.addEventListener("click",()=>{saveAddedConnectors(getAddedConnectors().filter(x=>x.name!==item.name));openConnectors();});
-      if (GOOGLE_WORKSPACE_SCOPES[item.name]) { const connect=document.createElement("button"); connect.type="button"; connect.className="connector-use"; connect.textContent="Authorize Google"; connect.addEventListener("click",()=>authorizeGoogleConnector(item.name)); actions.appendChild(connect); }
+      if (GOOGLE_WORKSPACE_SCOPES[item.name]) { const connect=document.createElement("button"); connect.type="button"; connect.className="connector-use"; connect.textContent="Authorize Google"; connect.addEventListener("click",()=>authorizeGoogleConnector(item.name)); const test=document.createElement("button"); test.type="button"; test.className="connector-use"; test.textContent="Test account"; test.addEventListener("click",()=>testGoogleConnector(item.name)); actions.append(connect,test); }
       actions.append(use,remove);row.append(info,actions);addedSection.appendChild(row);
     });
     host.appendChild(addedSection);

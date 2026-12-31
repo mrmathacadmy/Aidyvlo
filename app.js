@@ -1111,9 +1111,9 @@
   async function createGoogleSheet() {
     const title = window.prompt("Google Sheet title:") || "";
     if (!title.trim()) { showMessage("app-message", "Sheet title required hai."); return; }
-    const raw = window.prompt("Table data dein: har row nayi line par, columns TAB se alag. Example: Name\\tScore\\nAsha\\t90") || "";
+    const raw = window.prompt("Table data dein: har row nayi line par, columns TAB se alag. Example: Name\tScore\nAsha\t90") || "";
     if (!raw.trim()) { showMessage("app-message", "Sheet data required hai."); return; }
-    const values = raw.split(/\\r?\\n/).filter(Boolean).map(line => line.split("\\t"));
+    const values = raw.split(/\r?\n/).filter(Boolean).map(line => line.split("\t"));
     try {
       showMessage("app-message", "Google Sheet create ho rahi hai...");
       const result = await runGoogleAction("Google Sheets", "create_spreadsheet", { title: title.trim(), values });

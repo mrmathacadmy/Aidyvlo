@@ -824,6 +824,14 @@
     thread?.appendChild(loading);
 
     try {
+      const mcpReply = await maybeRunMcpCommandFromChat(prompt);
+      if (mcpReply) {
+        $("chat-loading")?.remove();
+        chatMessages.push({ role: "assistant", content: mcpReply });
+        renderMessages();
+        await saveChat();
+        return;
+      }
       const connectorReply = await maybeRunGoogleConnectorFromChat(prompt);
       if (connectorReply) {
         $("chat-loading")?.remove();
@@ -1117,6 +1125,52 @@
         ? { ...item, status: "connected", lastCheckedAt: new Date().toISOString() } : item);
       saveAddedConnectors(saved);
     } catch (error) { showMessage("app-message", name + " check failed: " + friendlyError(error)); }
+  }
+
+  async function callMcpGateway(payload) {
+    if (!db || !currentUser) throw new Error("Pehle Aidyvlo mein login karein.");
+    const { data, error } = await db.functions.invoke("mcp-gateway", { body: payload });
+    if (error) throw error;
+    if (!data?.success) throw new Error(data?.error || "MCP gateway request failed.");
+    return data;
+  }
+
+  async function maybeRunMcpCommandFromChat(prompt) {
+    const text = String(prompt || "").trim();
+    let match = text.match(/(?:list|show|discover)\s+(?:available\s+)?tools\s+(?:from|on)\s+(?:mcp\s+)?server\s+([a-z0-9_-]+)/i);
+    if (match) {
+      try {
+        const data = await callMcpGateway({ server_id: match[1], action: "list_tools" });
+        if (!data.tools?.length) return "MCP server connected, lekin is server ke liye koi approved tool allow nahi hai.";
+        return "MCP server " + match[1] + " ke approved tools:\n" + data.tools.map((tool, i) =>
+          (i + 1) + ". " + tool.name + (tool.requires_confirmation ? " (confirmation required)" : "") +
+          (tool.description ? " — " + tool.description : "")
+        ).join("\n");
+      } catch (error) { return "MCP tool discovery failed: " + friendlyError(error); }
+    }
+
+    match = text.match(/(?:run|call|execute)\s+(?:mcp\s+)?tool\s+([a-z0-9_.-]+)\s+(?:on|from)\s+(?:mcp\s+)?server\s+([a-z0-9_-]+)\s+with\s+arguments\s*:\s*([\s\S]+)/i);
+    if (!match) return null;
+    const toolName = match[1], serverId = match[2];
+    let args;
+    try { args = JSON.parse(match[3]); }
+    catch (_) { return "Tool arguments valid JSON mein dein. Example: call MCP tool search_documents on server demo with arguments: {\"query\":\"hello\"}"; }
+    if (!args || typeof args !== "object" || Array.isArray(args)) return "MCP tool arguments JSON object hone chahiye.";
+    try {
+      const discovered = await callMcpGateway({ server_id: serverId, action: "list_tools" });
+      const tool = (discovered.tools || []).find(item => item.name === toolName);
+      if (!tool) return "Ye tool server ke approved tools mein nahi mila. Pehle 'list tools from MCP server " + serverId + "' chalayein.";
+      if (tool.requires_confirmation && !window.confirm("MCP tool '" + toolName + "' write action hai. Kya aap ise chalane ki permission dete hain?")) {
+        return "Action cancel kar diya gaya. Koi MCP write action execute nahi hua.";
+      }
+      const result = await callMcpGateway({
+        server_id: serverId, action: "call_tool", tool_name: toolName,
+        arguments: args, confirmed: tool.requires_confirmation === true
+      });
+      const output = result.result?.content;
+      const summary = Array.isArray(output) ? output.map(item => item.text || item.type || "").filter(Boolean).join("\n") : JSON.stringify(result.result);
+      return "MCP tool '" + toolName + "' successful:\n" + String(summary || "Tool executed; no text result returned.").slice(0, 7000);
+    } catch (error) { return "MCP tool execution failed: " + friendlyError(error); }
   }
 
   async function maybeRunGoogleConnectorFromChat(prompt) {

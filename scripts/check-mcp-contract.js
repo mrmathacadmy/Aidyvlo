@@ -4,6 +4,7 @@ const root = path.resolve(__dirname, "..");
 const gateway = fs.readFileSync(path.join(root, "supabase/functions/mcp-gateway/index.ts"), "utf8");
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
 const connector = fs.readFileSync(path.join(root, "supabase/functions/connector-gateway/index.ts"), "utf8");
+const rateLimitMigration = fs.readFileSync(path.join(root, "supabase/migrations/20261231_durable_rate_limiting.sql"), "utf8");
 
 const checks = [
   ["Gateway validates the signed-in Aidyvlo user", /supabase\.auth\.getUser\(jwt\)/],
@@ -17,6 +18,9 @@ const checks = [
   ["MCP response size and timeout are bounded", /1_000_000/.test(gateway) && /AbortSignal\.timeout\(20000\)/.test(gateway) ? /1_000_000/ : /$^/],
   ["Connector outbound calls have timeouts and reject redirects", /AbortSignal\.timeout\(15000\)/.test(connector) && /redirect: "error"/.test(connector) ? /AbortSignal\.timeout\(15000\)/ : /$^/],
   ["Connector errors are sanitized", /Connector request failed\. Check function logs\./.test(connector) ? /Connector request failed/ : /$^/],
+  ["Both gateways call the durable per-user rate limiter", /aidyvlo_consume_rate_limit/.test(gateway) && /aidyvlo_consume_rate_limit/.test(connector) ? /aidyvlo_consume_rate_limit/ : /$^/],
+  ["Rate limiter uses authenticated identity and atomic upsert", /auth\\.uid\\(\\)/.test(rateLimitMigration) && /on conflict \\(user_id, scope, window_start\\)/i.test(rateLimitMigration) ? /auth/ : /$^/],
+  ["Rate limiter execution is not granted to anonymous users", /revoke all on function public\\.aidyvlo_consume_rate_limit\\(text, integer, integer\\) from public, anon/i.test(rateLimitMigration) ? /revoke/ : /$^/],
   ["Gateway discovers MCP tools", /"tools\/list"/],
   ["Gateway calls MCP tools", /"tools\/call"/],
   ["Gateway restricts tools to the approved list", /approvedTools\.includes/],

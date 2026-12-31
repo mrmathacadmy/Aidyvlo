@@ -32,7 +32,7 @@ function safeServerUrl(value: string): URL {
   return url;
 }
 
-async function mcpRequest(config: ServerConfig, method: string, params?: unknown, sessionId?: string) {
+async function mcpRequest(config: ServerConfig, method: string, params?: unknown, sessionId?: string, notification = false) {
   const url = safeServerUrl(config.url);
   const headers = new Headers({
     "Content-Type": "application/json",
@@ -44,7 +44,7 @@ async function mcpRequest(config: ServerConfig, method: string, params?: unknown
   const response = await fetch(url.toString(), {
     method: "POST",
     headers,
-    body: JSON.stringify({ jsonrpc: "2.0", id: crypto.randomUUID(), method, ...(params === undefined ? {} : { params }) }),
+    body: JSON.stringify({ jsonrpc: "2.0", ...(notification ? {} : { id: crypto.randomUUID() }), method, ...(params === undefined ? {} : { params }) }),
     signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw new Error("MCP server returned HTTP " + response.status + ".");
@@ -68,7 +68,7 @@ async function initialize(config: ServerConfig) {
     capabilities: {},
     clientInfo: { name: "Aidyvlo", version: "1.0.0" },
   });
-  await mcpRequest(config, "notifications/initialized", undefined, init.sessionId || undefined).catch(() => null);
+  await mcpRequest(config, "notifications/initialized", undefined, init.sessionId || undefined, true).catch(() => null);
   return init.sessionId;
 }
 
@@ -97,7 +97,7 @@ Deno.serve(async (req) => {
     if (action === "list_tools") {
       const result = await mcpRequest(config, "tools/list", {}, sessionId || undefined);
       const tools = Array.isArray(result.payload?.result?.tools) ? result.payload.result.tools : [];
-      const allowed = config.allowedTools ? tools.filter((tool: any) => config.allowedTools!.includes(String(tool.name))) : tools;
+      const approvedTools = Array.isArray(config.allowedTools) ? config.allowedTools : [];\n      const allowed = tools.filter((tool: any) => approvedTools.includes(String(tool.name)));
       return json({ success: true, server_id: serverId, tools: allowed.map((tool: any) => ({
         name: String(tool.name || ""),
         description: String(tool.description || "").slice(0, 1200),
@@ -108,7 +108,7 @@ Deno.serve(async (req) => {
     if (action === "call_tool") {
       const toolName = String(body?.tool_name || "");
       const args = body?.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments) ? body.arguments : {};
-      if (!toolName || (config.allowedTools && !config.allowedTools.includes(toolName))) {
+      if (!toolName || !Array.isArray(config.allowedTools) || !config.allowedTools.includes(toolName)) {
         return json({ success: false, error: "This MCP tool is not approved for Aidyvlo." }, 403);
       }
       const isWrite = Boolean(config.writeTools?.includes(toolName));

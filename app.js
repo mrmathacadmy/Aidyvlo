@@ -824,6 +824,14 @@
     thread?.appendChild(loading);
 
     try {
+      const connectorReply = await maybeRunGoogleConnectorFromChat(prompt);
+      if (connectorReply) {
+        $("chat-loading")?.remove();
+        chatMessages.push({ role: "assistant", content: connectorReply });
+        renderMessages();
+        await saveChat();
+        return;
+      }
       const route = resolveChatRoute(prompt, chatMode);
       const requestAction = route.action || "chat";
       const previousContext = chatMessages
@@ -1065,6 +1073,39 @@
     if (error) throw error;
     if (!data?.success) throw new Error(data?.error || "Google action failed.");
     return data;
+  }
+
+  async function maybeRunGoogleConnectorFromChat(prompt) {
+    const text = String(prompt || "").trim();
+    const lower = text.toLowerCase();
+    const readIntent = /\\b(show|list|read|check|find|search|open|fetch|summari[sz]e|recent|latest|upcoming)\\b|dikhao|batao|padho|dekhna|check karo|dikhana|nikalo|lao|kaun se|kya hai/i.test(lower);
+    if (!readIntent) return null;
+    const names = ["Google Drive", "Gmail", "Google Calendar", "Google Docs", "Google Sheets", "Google Slides", "Google Meet"];
+    let connector = names.includes(activeConnectorForChat) ? activeConnectorForChat : "";
+    if (!connector) {
+      if (/\\b(gmail|email|emails|mail|mails|inbox)\\b/.test(lower)) connector = "Gmail";
+      else if (/\\b(calendar|event|events|schedule|meeting|meetings)\\b/.test(lower)) connector = "Google Calendar";
+      else if (/\\b(drive|file|files|folder|folders)\\b/.test(lower)) connector = "Google Drive";
+      else if (/\\b(docs|document|documents)\\b/.test(lower)) connector = "Google Docs";
+      else if (/\\b(sheets|spreadsheet|spreadsheets)\\b/.test(lower)) connector = "Google Sheets";
+      else if (/\\b(slides|presentation|presentations)\\b/.test(lower)) connector = "Google Slides";
+      else if (/\\bgoogle meet\\b/.test(lower)) connector = "Google Meet";
+    }
+    if (!connector) return null;
+    try {
+      const result = await runGoogleAction(connector, "list_recent", {});
+      const items = Array.isArray(result.items) ? result.items : [];
+      if (!items.length) return connector + ": account se koi recent item nahi mila.";
+      const lines = items.slice(0, 8).map((item, index) => {
+        const title = item.subject || item.name || item.summary || item.id || ("Item " + (index + 1));
+        const detail = item.from || item.start || item.modifiedTime || item.snippet || "";
+        return (index + 1) + ". " + title + (detail ? " — " + detail : "");
+      });
+      return connector + " se " + items.length + " recent item(s) mile:\\n" + lines.join("\\n");
+    } catch (error) {
+      return connector + " automatic action nahi chala: " + friendlyError(error) +
+        ". Connector ko authorize karein aur phir request dobara bhejein.";
+    }
   }
 
   async function createGmailDraft() {

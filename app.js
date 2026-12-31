@@ -1371,6 +1371,13 @@
       const actions=document.createElement("div");actions.className="connector-actions";
       const use=document.createElement("button");use.type="button";use.className="connector-use";use.textContent="Use in chat";use.addEventListener("click",()=>useConnectorInChat(item.name));
       const remove=document.createElement("button");remove.type="button";remove.className="connector-remove";remove.textContent="Remove";remove.addEventListener("click",()=>{saveAddedConnectors(getAddedConnectors().filter(x=>x.name!==item.name));openConnectors();});
+      if (["Microsoft OneDrive", "Outlook", "Excel", "Word"].includes(item.name)) {
+        const connect = document.createElement("button"); connect.type = "button"; connect.className = "connector-use";
+        connect.textContent = "Authorize Microsoft"; connect.addEventListener("click", () => authorizeMicrosoftConnector(item.name));
+        const test = document.createElement("button"); test.type = "button"; test.className = "connector-use";
+        test.textContent = "Test account"; test.addEventListener("click", () => testMicrosoftConnector(item.name));
+        actions.append(connect, test);
+      }
       if (GOOGLE_WORKSPACE_SCOPES[item.name]) {
         const connect=document.createElement("button"); connect.type="button"; connect.className="connector-use"; connect.textContent="Authorize Google"; connect.addEventListener("click",()=>authorizeGoogleConnector(item.name));
         const test=document.createElement("button"); test.type="button"; test.className="connector-use"; test.textContent="Test account"; test.addEventListener("click",()=>testGoogleConnector(item.name));

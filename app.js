@@ -1012,13 +1012,13 @@
   }
 
   const GOOGLE_WORKSPACE_SCOPES = {
-    "Google Drive": "https://www.googleapis.com/auth/drive.file",
-    "Gmail": "https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/gmail.readonly",
-    "Google Calendar": "https://www.googleapis.com/auth/calendar.events",
-    "Google Docs": "https://www.googleapis.com/auth/documents",
-    "Google Sheets": "https://www.googleapis.com/auth/spreadsheets",
-    "Google Slides": "https://www.googleapis.com/auth/presentations",
-    "Google Meet": "https://www.googleapis.com/auth/calendar.events"
+    "Google Drive": "https://www.googleapis.com/auth/drive.metadata.readonly",
+    "Gmail": "https://www.googleapis.com/auth/gmail.readonly",
+    "Google Calendar": "https://www.googleapis.com/auth/calendar.readonly",
+    "Google Docs": "https://www.googleapis.com/auth/drive.metadata.readonly",
+    "Google Sheets": "https://www.googleapis.com/auth/drive.metadata.readonly",
+    "Google Slides": "https://www.googleapis.com/auth/drive.metadata.readonly",
+    "Google Meet": "https://www.googleapis.com/auth/calendar.readonly"
   };
 
 
@@ -1038,11 +1038,16 @@
       });
       if (error) throw error;
       if (!data?.success) throw new Error(data?.error || "Connector request failed.");
-      const count = Array.isArray(data.items) ? data.items.length : 0;
-      showMessage("app-message", name + " connected. Read-only test successful; " + count + " item(s) returned.");
+      const items = Array.isArray(data.items) ? data.items : [];
+      const count = items.length;
+      const preview = items.slice(0, 8).map((item, index) => {
+        const label = item.name || item.subject || item.summary || item.id || ("Item " + (index + 1));
+        const detail = item.from || item.start || item.modifiedTime || item.snippet || "";
+        return (index + 1) + ". " + label + (detail ? " — " + detail : "");
+      }).join("\\n");
+      showMessage("app-message", name + " read-only test successful. " + count + " item(s):\\n" + (preview || "No recent items found."));
       const saved=getAddedConnectors().map(item=>item.name===name?{...item,status:"connected",lastCheckedAt:new Date().toISOString()}:item);
       saveAddedConnectors(saved);
-      openConnectors();
     } catch (error) {
       showMessage("app-message", name + " check failed: " + friendlyError(error));
     }

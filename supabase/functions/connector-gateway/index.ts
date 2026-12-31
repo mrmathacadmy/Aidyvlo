@@ -25,7 +25,7 @@ const endpoints: Record<string, string> = {
 async function googleRequest(url: string, token: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers || {});
   headers.set("Authorization", "Bearer " + token);
-  const response = await fetch(url, { ...init, headers });
+  const response = await fetch(url, { ...init, headers, redirect: "error", signal: AbortSignal.timeout(15000) });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body?.error?.message || "Google API request failed (" + response.status + ").");
   return body;
@@ -62,7 +62,10 @@ Deno.serve(async (req) => {
     const { data: userData, error: userError } = await supabase.auth.getUser(jwt);
     if (userError || !userData.user) return json({ success: false, error: "Invalid or expired Aidyvlo session." }, 401);
 
+    const contentLength = Number(req.headers.get("Content-Length") || 0);
+    if (contentLength > 600_000) return json({ success: false, error: "Request body exceeds the 600 KB safety limit." }, 413);
     const body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) return json({ success: false, error: "Invalid request body." }, 400);
     const connector = String(body?.connector || "");
     const action = String(body?.action || "");
     const providerToken = String(body?.provider_token || "");
@@ -75,7 +78,7 @@ Deno.serve(async (req) => {
       const graph = async (url: string, init: RequestInit = {}) => {
         const headers = new Headers(init.headers || {});
         headers.set("Authorization", "Bearer " + providerToken);
-        const response = await fetch(url, { ...init, headers });
+        const response = await fetch(url, { ...init, headers, redirect: "error", signal: AbortSignal.timeout(15000) });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data?.error?.message || "Microsoft Graph request failed (" + response.status + ").");
         return data;

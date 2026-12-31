@@ -934,6 +934,84 @@
 
   const CONNECTOR_STORAGE_KEY = "aidyvlo_added_connectors";
   let activeConnectorForChat = "";
+
+  // Per-provider capability map. Adding a connector never means it is authenticated.
+  const CONNECTOR_CAPABILITIES = {
+    "YouTube":["Upload and schedule videos","Manage titles, descriptions and playlists","Read channel analytics"],
+    "Instagram":["Prepare eligible posts and Reels","Manage permitted comments","Read account insights"],
+    "Facebook Pages":["Publish Page posts","Manage permitted comments and messages","Read Page insights"],
+    "TikTok":["Prepare eligible short videos","Manage captions and publishing status","Read creator analytics where permitted"],
+    "LinkedIn":["Publish professional posts","Manage authorized organization content","Read post analytics"],
+    "X":["Create posts and threads","Manage permitted replies","Read post metrics"],
+    "Pinterest":["Create Pins and boards","Update Pin descriptions","Read account analytics"],
+    "Reddit":["Create authorized community posts","Read and moderate permitted content"],
+    "WhatsApp Business":["Send approved templates and replies","Receive and route customer messages"],
+    "Telegram":["Send bot messages","Manage bot commands and updates"],
+    "Discord":["Send bot messages","Manage permitted server channels and roles"],
+    "Slack":["Send messages and notifications","Search permitted workspace content"],
+    "Google Drive":["Search, upload, download and organize files","Manage permitted sharing"],
+    "Gmail":["Search and read permitted email","Create drafts and send after confirmation"],
+    "Google Calendar":["Read, create and update events","Find scheduling conflicts"],
+    "Google Docs":["Create, read and edit documents"],
+    "Google Sheets":["Read and update ranges","Create sheets and reports"],
+    "Google Slides":["Create and edit presentations"],
+    "Google Analytics":["Read traffic and conversion reports"],
+    "Google Search Console":["Read search performance","Inspect URLs and indexing reports"],
+    "Google Ads":["Read campaign reports","Prepare changes for review; no automatic spend changes"],
+    "Microsoft OneDrive":["Search, upload, download and organize files"],
+    "Outlook":["Search email","Create drafts and send after confirmation","Manage calendar events"],
+    "Microsoft Teams":["Send team messages","Find permitted chats and channels"],
+    "Excel":["Read and update workbook data","Create formulas and reports"],
+    "Word":["Create, read and edit documents"],
+    "GitLab":["Browse repositories and issues","Prepare commits and merge requests","Read pipeline status"],
+    "Bitbucket":["Browse repositories and pull requests","Prepare branches and commits"],
+    "Firebase":["Inspect configured project resources","Manage approved app data"],
+    "PostgreSQL":["Run approved parameterized queries","Inspect schemas and prepare migrations"],
+    "MySQL":["Run approved parameterized queries","Inspect schemas and prepare migrations"],
+    "MongoDB":["Query authorized collections","Update approved documents"],
+    "Vercel":["Inspect projects and deployments","Trigger approved deployments","Read build logs"],
+    "Netlify":["Inspect sites and deploys","Trigger approved deployments","Read build logs"],
+    "Cloudflare":["Inspect zones and services","Prepare DNS and edge changes for review"],
+    "WordPress":["Create and edit posts and pages","Manage media","Publish after confirmation"],
+    "Webflow":["Manage authorized CMS items","Prepare site content changes"],
+    "OpenAI":["Call configured AI models and tools","Generate supported text and media"],
+    "Anthropic Claude":["Call configured Claude models","Analyze and generate text"],
+    "Hugging Face":["Use configured inference endpoints","Manage permitted models and datasets"],
+    "ElevenLabs":["Generate speech with configured voices","Manage permitted audio workflows"],
+    "Sarvam AI":["Use supported Indian-language speech and translation APIs"],
+    "Canva":["Create and edit designs using authorized APIs","Export permitted assets"],
+    "Figma":["Read design files and metadata","Create comments on permitted files"],
+    "AI Customer Care":["Classify support requests","Draft FAQ-based replies","Prepare ticket escalation"],
+    "AI Voice Calls":["Prepare IVR and call scripts","Route through configured telephony provider"],
+    "Twilio":["Manage configured messaging and voice workflows","Read call and message status"],
+    "Exotel":["Manage configured business call flows","Route calls and inspect call status"],
+    "Shopify":["Read products, orders and inventory","Prepare store updates"],
+    "WooCommerce":["Read products, orders and inventory","Prepare product updates"],
+    "Stripe":["Read payment reports","Prepare payment actions for review"],
+    "PayPal":["Read permitted transaction reports","Prepare payment actions for review"],
+    "Google Merchant Center":["Read product feed diagnostics","Prepare listing updates"],
+    "Meta Ads":["Read campaign performance","Prepare ad changes for review"],
+    "HubSpot":["Manage authorized CRM records","Create notes, tasks and deal updates"],
+    "Salesforce":["Read and update authorized CRM records","Create tasks and reports"],
+    "Zoho":["Manage configured CRM records","Create tasks and reports"],
+    "Notion":["Search and read pages","Create and edit pages and databases"],
+    "Trello":["Create and update boards, lists and cards"],
+    "Asana":["Create and update tasks and projects"],
+    "Jira":["Create and update issues","Read sprint and issue status"],
+    "Linear":["Create and update issues and projects"],
+    "Zapier":["Inspect configured automations","Trigger approved zaps where supported"],
+    "Make":["Inspect configured scenarios","Run approved scenarios where supported"],
+    "n8n":["Inspect configured workflows","Trigger approved workflows where supported"],
+    "Zoom":["Create and manage authorized meetings","Read meeting reports"],
+    "Google Meet":["Create meetings through connected Google Calendar"]
+  };
+  function connectorCapability(name) {
+    return CONNECTOR_CAPABILITIES[name] || ["Use documented provider API after secure authorization"];
+  }
+  function connectorSetupStatus(name) {
+    return getAddedConnectors().some(item => item.name === name && item.status === "connected") ? "connected" : "not_connected";
+  }
+
   function getAddedConnectors() {
     try { const value=JSON.parse(localStorage.getItem(CONNECTOR_STORAGE_KEY)||"[]"); return Array.isArray(value)?value:[]; }
     catch (_) { return []; }
@@ -946,8 +1024,8 @@
     hide("connectors-modal");
     navigate("chat");
     const input=$("chat-prompt");
-    if(input){input.value="Use "+name+" for this task: ";input.focus();}
-    showMessage("app-message",name+" added to your chat context. Account actions require its official connection to be configured.");
+    if(input){input.value="Connector: "+name+"\nRequested task: ";input.focus();}
+    showMessage("app-message",name+" capabilities: "+connectorCapability(name).join("; ")+". Status: "+(connectorSetupStatus(name)==="connected"?"Connected":"Not connected — external account actions are unavailable until secure authorization is implemented."));
   }
   function openConnectors() {
     const host = $("connector-list");
@@ -968,7 +1046,7 @@
     added.forEach(item=>{
       const row=document.createElement("div");row.className="connector-option connector-added";
       const info=document.createElement("div");const title=document.createElement("strong");title.textContent=item.name;
-      const status=document.createElement("small");status.className="connector-state";status.textContent="Added · Setup required (not connected)";
+      const status=document.createElement("small");status.className="connector-state";status.textContent=connectorSetupStatus(item.name)==="connected"?"Connected":"Added · Not connected";
       info.append(title,status);
       const actions=document.createElement("div");actions.className="connector-actions";
       const use=document.createElement("button");use.type="button";use.className="connector-use";use.textContent="Use in chat";use.addEventListener("click",()=>useConnectorInChat(item.name));
@@ -992,9 +1070,9 @@
           const detail=document.createElement("small");detail.textContent=description;
           const status=document.createElement("small");status.className="connector-state";
           const isAdded=added.some(x=>x.name===name);
-          status.textContent=isAdded?"Added · Setup required":"Not added";
+          status.textContent=isAdded?(connectorSetupStatus(name)==="connected"?"Connected":"Added · Not connected"):"Not added";
           const add=document.createElement("button");add.type="button";add.className="connector-add";add.textContent=isAdded?"✓ Added":"＋ Add";add.disabled=isAdded;
-          add.addEventListener("click",()=>{const current=getAddedConnectors();if(!current.some(x=>x.name===name)){current.push({name,addedAt:new Date().toISOString(),status:"setup_required"});saveAddedConnectors(current);}openConnectors();});
+          add.addEventListener("click",()=>{const current=getAddedConnectors();if(!current.some(x=>x.name===name)){current.push({name,addedAt:new Date().toISOString(),status:"not_connected"});saveAddedConnectors(current);}openConnectors();});
           card.append(title,detail,status,add);grid.appendChild(card);
         });
         section.appendChild(grid);catalog.appendChild(section);

@@ -797,13 +797,13 @@
     if (!db || !currentUser || !query) return [];
     try {
       const { data, error } = await db.functions.invoke("web-search", {
-        body: { query: String(query).slice(0, 600), country: "IN", search_lang: /[\\u0900-\\u097F]/.test(query) ? "hi" : "en" }
+        body: { query: String(query).slice(0, 600), country: "IN", search_lang: /[अ-ॿ]/.test(query) ? "hi" : "en" }
       });
       if (error) throw error;
       if (!data?.success || !Array.isArray(data.results)) return [];
       return data.results.slice(0, 6).filter(item =>
         item && typeof item.title === "string" &&
-        typeof item.url === "string" && /^https:\\/\\//i.test(item.url)
+        typeof item.url === "string" && (() => { try { return new URL(item.url).protocol === "https:"; } catch (_) { return false; } })()
       ).map(item => ({
         title: item.title.slice(0, 180),
         url: item.url,

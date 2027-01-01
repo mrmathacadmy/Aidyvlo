@@ -255,7 +255,6 @@
           const action=document.createElement("button");
           action.type="button";
           action.className="module-subfeature";
-          action.innerHTML = "";
           const symbol=document.createElement("span");
           symbol.className="module-subfeature-icon";
           symbol.textContent=op.icon;

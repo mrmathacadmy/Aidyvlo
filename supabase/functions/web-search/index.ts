@@ -20,7 +20,7 @@ Deno.serve(async req => {
   if (req.method !== "POST") return respond({ success: false, error: "Method not allowed." }, 405);
   if (!(req.headers.get("Content-Type") || "").toLowerCase().startsWith("application/json")) return respond({ success: false, error: "Content-Type must be application/json." }, 415);
   try {
-    const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+    const jwt = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     if (!jwt) return respond({ success: false, error: "Authentication required." }, 401);
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     const anonKey = Deno.env.get("SUPABASE_ANON_KEY");

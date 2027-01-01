@@ -6,8 +6,16 @@ const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
 const connector = fs.readFileSync(path.join(root, "supabase/functions/connector-gateway/index.ts"), "utf8");
 const rateLimitMigration = fs.readFileSync(path.join(root, "supabase/migrations/20261231_durable_rate_limiting.sql"), "utf8");
 const hardenedRateLimitMigration = fs.readFileSync(path.join(root, "supabase/migrations/20270102_rate_limit_search_path_hardening.sql"), "utf8");
+const webSearch = fs.readFileSync(path.join(root, "supabase/functions/web-search/index.ts"), "utf8");
+const webSearchRateLimitMigration = fs.readFileSync(path.join(root, "supabase/migrations/20270103_web_search_rate_limit_scope.sql"), "utf8");
 
 const checks = [
+  ["Live web search validates the signed-in Aidyvlo user", /supabase\.auth\.getUser\(jwt\)/.test(webSearch) ? /getUser/ : /$^/],
+  ["Live web search keeps the provider key server-side", /BRAVE_SEARCH_API_KEY/.test(webSearch) && !/BRAVE_SEARCH_API_KEY/.test(app) ? /BRAVE_SEARCH_API_KEY/ : /$^/],
+  ["Live web search enforces strict Safe Search and HTTPS results", /safesearch", "strict"/.test(webSearch) && /url\.protocol !== "https:"/.test(webSearch) ? /safesearch/ : /$^/],
+  ["Live web search uses bounded timeout and per-user rate limiting", /AbortSignal\.timeout\(12000\)/.test(webSearch) && /p_scope: "web-search", p_limit: 12/.test(webSearch) ? /web-search/ : /$^/],
+  ["Chat sends live search context and displays saved source links", /webContext/.test(app) && /sources: webSources/.test(app) && /chat-resources-toggle/.test(app) ? /webContext/ : /$^/],
+  ["Rate limiter migration permits the web-search scope", /web-search/.test(webSearchRateLimitMigration) && /connector-gateway/.test(webSearchRateLimitMigration) && /mcp-gateway/.test(webSearchRateLimitMigration) ? /web-search/ : /$^/],,
   ["Gateway validates the signed-in Aidyvlo user", /supabase\.auth\.getUser\(jwt\)/],
   ["Gateway requires HTTPS", /url\.protocol !== "https:"/],
   ["Gateway enforces an exact host allowlist", /AIDYVLO_MCP_ALLOWED_HOSTS/],
@@ -41,7 +49,7 @@ const checks = [
 
 let failed = false;
 for (const [label, pattern] of checks) {
-  const ok = pattern.test(gateway + "\n" + app + "\n" + connector + "\n" + rateLimitMigration + "\n" + hardenedRateLimitMigration);
+  const ok = pattern.test(gateway + "\n" + app + "\n" + connector + "\n" + webSearch + "\n" + rateLimitMigration + "\n" + hardenedRateLimitMigration + "\n" + webSearchRateLimitMigration);
   process.stdout.write((ok ? "[OK] " : "[FAIL] ") + label + "\n");
   if (!ok) failed = true;
 }

@@ -60,7 +60,7 @@ Deno.serve(async req => {
     });
     return respond({ success: true, results });
   } catch (error) {
-    console.error("Web search failed:", String(error?.message || error).slice(0, 180));
+    console.error("Web search failed:", (error instanceof Error ? error.message : String(error)).slice(0, 180));
     return respond({ success: false, error: "Live web search failed. Please try again." }, 500);
   }
 });

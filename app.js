@@ -901,7 +901,7 @@
         previousContext
           ? "RECENT CONVERSATION CONTEXT (use only when relevant):\n" + previousContext
           : "",
-        "CURRENT USER REQUEST:\n" + prompt,
+        webContext,\n        "CURRENT USER REQUEST:\n" + prompt,
         "Return the useful result directly in this chat. Do not claim external actions were performed unless confirmed."
       ].filter(Boolean).join("\n\n");
       const data = await callAI({
@@ -939,7 +939,7 @@
         role: "assistant",
         content: String(answer),
         mediaType: ["image", "video", "audio"].includes(requestAction) ? requestAction : null,
-        media: ["image", "video", "audio"].includes(requestAction) ? data : null
+        media: ["image", "video", "audio"].includes(requestAction) ? data : null,\n        sources: webSources
       });
 
       renderMessages();

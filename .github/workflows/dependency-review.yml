@@ -11,6 +11,7 @@ permissions:
 jobs:
   dependency-review:
     name: Review dependency changes
+    if: ${{ vars.AIDYVLO_DEPENDENCY_GRAPH_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -20,3 +21,11 @@ jobs:
         with:
           fail-on-severity: moderate
           comment-summary-in-pr: always
+
+  dependency-review-prerequisite:
+    name: Dependency Graph prerequisite
+    if: ${{ vars.AIDYVLO_DEPENDENCY_GRAPH_ENABLED != 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Explain prerequisite
+        run: echo "Dependency Review is skipped. Enable the repository Dependency Graph and set Actions variable AIDYVLO_DEPENDENCY_GRAPH_ENABLED=true."

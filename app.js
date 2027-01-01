@@ -793,6 +793,29 @@
     window.speechSynthesis.speak(utterance);
   }
 
+  async function searchWebForChat(query) {
+    if (!db || !currentUser || !query) return [];
+    try {
+      const { data, error } = await db.functions.invoke("web-search", {
+        body: { query: String(query).slice(0, 600), country: "IN", search_lang: /[\\u0900-\\u097F]/.test(query) ? "hi" : "en" }
+      });
+      if (error) throw error;
+      if (!data?.success || !Array.isArray(data.results)) return [];
+      return data.results.slice(0, 6).filter(item =>
+        item && typeof item.title === "string" &&
+        typeof item.url === "string" && /^https:\\/\\//i.test(item.url)
+      ).map(item => ({
+        title: item.title.slice(0, 180),
+        url: item.url,
+        description: String(item.description || "").slice(0, 320),
+        domain: String(item.domain || "").slice(0, 100)
+      }));
+    } catch (error) {
+      console.warn("Web search unavailable:", String(error?.message || error).slice(0, 160));
+      return [];
+    }
+  }
+
   async function sendChat() {
     const input = $("chat-prompt");
     const prompt = input?.value.trim();
@@ -841,6 +864,11 @@
         return;
       }
       const route = resolveChatRoute(prompt, chatMode);
+      const webSources = ["chat"].includes(route.action || "chat") ? await searchWebForChat(prompt) : [];
+      const webContext = webSources.length
+        ? "LIVE WEB SEARCH SOURCES (use these to ground the answer; do not invent facts beyond them):\\n" +
+          webSources.map((source, index) => (index + 1) + ". " + source.title + " — " + source.url + "\\n" + source.description).join("\\n\\n")
+        : "";
       const requestAction = route.action || "chat";
       const previousContext = chatMessages
         .slice(0, -1)
@@ -1522,6 +1550,34 @@
       bubble.textContent = item.content || "";
 
       thread.appendChild(bubble);
+      if (item.role === "assistant" && Array.isArray(item.sources) && item.sources.length) {
+        const resourceWrap = document.createElement("div");
+        resourceWrap.className = "chat-resources";
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.className = "chat-resources-toggle";
+        toggle.textContent = "🌐 Sources (" + item.sources.length + ")";
+        toggle.setAttribute("aria-expanded", "false");
+        const list = document.createElement("div");
+        list.className = "chat-resources-list";
+        list.hidden = true;
+        item.sources.forEach((source, index) => {
+          const link = document.createElement("a");
+          link.className = "chat-resource-link";
+          link.href = source.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.textContent = (index + 1) + ". " + source.title + (source.domain ? " · " + source.domain : "");
+          link.title = source.description || source.title;
+          list.appendChild(link);
+        });
+        toggle.addEventListener("click", () => {
+          list.hidden = !list.hidden;
+          toggle.setAttribute("aria-expanded", String(!list.hidden));
+        });
+        resourceWrap.append(toggle, list);
+        bubble.appendChild(resourceWrap);
+      }
       if (item.role === "assistant" && item.content) {
         const speak = document.createElement("button");
         speak.type = "button";

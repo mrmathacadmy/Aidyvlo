@@ -14,7 +14,7 @@ This document records implemented safeguards and the remaining work. It is not a
 - Outbound connector/MCP calls have timeouts; response sizes are bounded.
 - JSON responses include `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`.
 - Provider/server tokens are not intended to be committed to source control or stored in browser localStorage.
-- Static regression checks cover key gateway security contracts.
+- Static regression checks cover key gateway security contracts and reject common unsafe DOM sinks in `index.html`, `app.js`, `modules.js`, and `automation.js`.
 
 ## Required deployment configuration
 

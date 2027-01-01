@@ -5,6 +5,7 @@ const gateway = fs.readFileSync(path.join(root, "supabase/functions/mcp-gateway/
 const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
 const connector = fs.readFileSync(path.join(root, "supabase/functions/connector-gateway/index.ts"), "utf8");
 const rateLimitMigration = fs.readFileSync(path.join(root, "supabase/migrations/20261231_durable_rate_limiting.sql"), "utf8");
+const hardenedRateLimitMigration = fs.readFileSync(path.join(root, "supabase/migrations/20270102_rate_limit_search_path_hardening.sql"), "utf8");
 
 const checks = [
   ["Gateway validates the signed-in Aidyvlo user", /supabase\.auth\.getUser\(jwt\)/],
@@ -21,6 +22,8 @@ const checks = [
   ["Both gateways call the durable per-user rate limiter", /aidyvlo_consume_rate_limit/.test(gateway) && /aidyvlo_consume_rate_limit/.test(connector) ? /aidyvlo_consume_rate_limit/ : /$^/],
   ["Rate limiter uses authenticated identity and atomic upsert", rateLimitMigration.includes("auth.uid()") && rateLimitMigration.toLowerCase().includes("on conflict (user_id, scope, window_start)") ? /auth/ : /$^/],
   ["Rate limiter execution is not granted to anonymous users", rateLimitMigration.toLowerCase().includes("revoke all on function public.aidyvlo_consume_rate_limit(text, integer, integer) from public, anon") ? /revoke/ : /$^/],
+  ["Hardened rate limiter excludes public from SECURITY DEFINER search_path", /set search_path = pg_catalog, aidyvlo_private/i.test(hardenedRateLimitMigration) ? /pg_catalog/ : /$^/],
+  ["Hardened rate limiter rejects null and out-of-range inputs", /p_scope is null/i.test(hardenedRateLimitMigration) && /p_limit is null/i.test(hardenedRateLimitMigration) && /p_window_seconds is null/i.test(hardenedRateLimitMigration) ? /p_scope is null/ : /$^/],
   ["Gateway discovers MCP tools", /"tools\/list"/],
   ["Gateway calls MCP tools", /"tools\/call"/],
   ["Gateway restricts tools to the approved list", /approvedTools\.includes/],

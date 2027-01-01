@@ -32,8 +32,8 @@ Deploy the updated Edge Functions after reviewing the source. A GitHub commit do
 ## Remaining production-security work
 
 - The deployed functions and secrets must be verified in the actual Supabase project; this repository alone cannot prove deployment state.
-- Add durable per-user and per-IP rate limiting (for example, an atomic database/RPC or edge/WAF limiter). Do not rely on in-memory counters in serverless functions.
-- Configure database Row Level Security (RLS) for every user-owned table and test cross-user isolation.
+- Durable per-user rate limiting is implemented in the repository using an atomic database function for the connector and MCP gateways. Apply the migration and verify it in the deployed Supabase project. Per-IP edge/WAF limiting is still recommended.
+- RLS and explicit browser-role grants are defined for the three workspace tables in the repository migrations. Apply all migrations and audit every live public table; test cross-user isolation before launch.
 - Review Supabase Auth password policy, email verification, session lifetime, leaked-password protection, and redirect URL allowlists.
 - Add a strict Content Security Policy and other static-site response headers at the actual hosting provider. The hosting provider is not identified in this repository, so do not add a guessed platform config.
 - Add dependency pinning/automated vulnerability alerts, secret scanning, and a periodic dependency update process.

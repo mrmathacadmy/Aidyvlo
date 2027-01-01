@@ -15,7 +15,7 @@ const checks = [
   ["Live web search enforces strict Safe Search and HTTPS results", /safesearch", "strict"/.test(webSearch) && /url\.protocol !== "https:"/.test(webSearch) ? /safesearch/ : /$^/],
   ["Live web search uses bounded timeout and per-user rate limiting", /AbortSignal\.timeout\(12000\)/.test(webSearch) && /p_scope: "web-search", p_limit: 12/.test(webSearch) ? /web-search/ : /$^/],
   ["Chat sends live search context and displays saved source links", /webContext/.test(app) && /sources: webSources/.test(app) && /chat-resources-toggle/.test(app) ? /webContext/ : /$^/],
-  ["Rate limiter migration permits the web-search scope", /web-search/.test(webSearchRateLimitMigration) && /connector-gateway/.test(webSearchRateLimitMigration) && /mcp-gateway/.test(webSearchRateLimitMigration) ? /web-search/ : /$^/],,
+  ["Rate limiter migration permits the web-search scope", /web-search/.test(webSearchRateLimitMigration) && /connector-gateway/.test(webSearchRateLimitMigration) && /mcp-gateway/.test(webSearchRateLimitMigration) ? /web-search/ : /$^/],
   ["Gateway validates the signed-in Aidyvlo user", /supabase\.auth\.getUser\(jwt\)/],
   ["Gateway requires HTTPS", /url\.protocol !== "https:"/],
   ["Gateway enforces an exact host allowlist", /AIDYVLO_MCP_ALLOWED_HOSTS/],

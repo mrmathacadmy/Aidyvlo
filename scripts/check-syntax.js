@@ -32,19 +32,20 @@ const frontendSources = ["app.js", "modules.js"].map(file =>
   fs.readFileSync(path.join(root, file), "utf8")
 );
 const unsafePatterns = [
-  ["document.write", /document\\s*\\.\\s*write\\s*\\(/],
-  ["innerHTML assignment", /\\.innerHTML\\s*=/],
-  ["outerHTML assignment", /\\.outerHTML\\s*=/],
-  ["insertAdjacentHTML", /\\.insertAdjacentHTML\\s*\\(/]
+  ["document.write", /document\s*\.\s*write\s*\(/],
+  ["innerHTML assignment", /\.innerHTML\s*=/],
+  ["outerHTML assignment", /\.outerHTML\s*=/],
+  ["insertAdjacentHTML", /\.insertAdjacentHTML\s*\(/]
 ];
 for (const [label, pattern] of unsafePatterns) {
   const found = pattern.test(html) || frontendSources.some(source => pattern.test(source));
   if (found) {
     failed = true;
-    process.stderr.write("[FAIL] Unsafe DOM sink found: " + label + "\\n");
+    process.stderr.write("[FAIL] Unsafe DOM sink found: " + label + "\n");
   } else {
-    process.stdout.write("[OK] No " + label + " in page bootstrap or main frontend files.\\n");
+    process.stdout.write("[OK] No " + label + " in page bootstrap or main frontend files.\n");
   }
 }
-\nif (failed) process.exit(1);
+
+if (failed) process.exit(1);
 process.stdout.write("\nAll frontend and QA JavaScript files passed syntax checks.\n");

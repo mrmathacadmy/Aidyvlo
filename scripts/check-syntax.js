@@ -28,7 +28,7 @@ for (const relative of files) {
 }
 
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-const frontendSources = ["app.js", "modules.js"].map(file =>
+const frontendSources = ["app.js", "modules.js", "automation.js"].map(file =>
   fs.readFileSync(path.join(root, file), "utf8")
 );
 const unsafePatterns = [
@@ -43,7 +43,7 @@ for (const [label, pattern] of unsafePatterns) {
     failed = true;
     process.stderr.write("[FAIL] Unsafe DOM sink found: " + label + "\n");
   } else {
-    process.stdout.write("[OK] No " + label + " in page bootstrap or main frontend files.\n");
+    process.stdout.write("[OK] No " + label + " in page bootstrap or main frontend files (including automation.js).\n");
   }
 }
 

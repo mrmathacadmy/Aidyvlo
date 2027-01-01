@@ -37,6 +37,7 @@ Deploy the updated Edge Functions after reviewing the source. A GitHub commit do
 - Review Supabase Auth password policy, email verification, session lifetime, leaked-password protection, and redirect URL allowlists.
 - Add a strict Content Security Policy and other static-site response headers at the actual hosting provider. The hosting provider is not identified in this repository, so do not add a guessed platform config.
 - Dependabot weekly updates and an npm audit CI check for high/critical dependency advisories are configured. Add and commit a package lockfile to make dependency resolution reproducible; enable GitHub secret scanning/push protection where available.
+- GitHub Dependency Review requires the repository Dependency Graph. Until it is enabled, the review workflow reports its prerequisite step instead of failing every pull request. Enable Dependency Graph in repository Settings → Security & analysis, then set the Actions repository variable `AIDYVLO_DEPENDENCY_GRAPH_ENABLED=true`.
 - Perform independent security testing before storing sensitive customer data or opening public access.
 
 ## Incident response

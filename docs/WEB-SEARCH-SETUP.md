@@ -15,6 +15,14 @@ The chat UI now requests a live web search for normal text-chat prompts and atta
    `20270103_web_search_rate_limit_scope.sql`.
 6. Test while signed in: ask a normal factual question. A small “Sources (N)” control should appear under the assistant response; tap it to reveal source names and open a source in a new tab.
 
+## Deploy from GitHub Actions (phone-friendly)
+
+A manual deployment workflow is available at **Actions → Deploy Aidyvlo Edge Functions → Run workflow**.
+
+Before using it, the project owner (or an authorized adult managing the project) must add a GitHub Actions repository secret named `SUPABASE_ACCESS_TOKEN`. Create/manage that token only in the Supabase dashboard; never paste it into chat, source files, or a GitHub issue. The workflow targets the Aidyvlo Supabase project configured in the workflow and lets the operator choose `web-search`, `mcp-gateway`, `connector-gateway`, or `all`.
+
+This deploys function code only. It does **not** create provider secrets or apply SQL migrations. Configure `BRAVE_SEARCH_API_KEY` and `AIDYVLO_ALLOWED_ORIGINS` in Supabase Edge Function secrets separately, then apply the database migrations in the documented order.
+
 ## Behavior and safeguards
 
 - Requires a valid Aidyvlo Supabase user session.

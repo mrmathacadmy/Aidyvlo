@@ -28,6 +28,8 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Audit installed npm dependencies
+        run: npm audit --audit-level=high
       - name: Check JavaScript syntax across the app
         run: npm run test:syntax
       - name: Install Chromium

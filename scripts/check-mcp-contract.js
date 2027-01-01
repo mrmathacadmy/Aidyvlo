@@ -19,6 +19,8 @@ const checks = [
   ["MCP response size and timeout are bounded", /1_000_000/.test(gateway) && /AbortSignal\.timeout\(20000\)/.test(gateway) ? /1_000_000/ : /$^/],
   ["Connector outbound calls have timeouts and reject redirects", /AbortSignal\.timeout\(15000\)/.test(connector) && /redirect: "error"/.test(connector) ? /AbortSignal\.timeout\(15000\)/ : /$^/],
   ["Connector errors are sanitized", /Connector request failed\. Check function logs\./.test(connector) ? /Connector request failed/ : /$^/],
+  ["Connector gateway requires server-side confirmation for write actions", /writeActions\.has\(action\) && body\?\.confirmed !== true/.test(connector) ? /writeActions/ : /$^/],
+  ["Connector client confirms writes and protects trusted fields", /window\.confirm\("Aidyvlo ko /.test(app) && /\.\.\.payload, connector, action, provider_token: providerToken/.test(app) ? /CONNECTOR_WRITE_ACTIONS/ : /$^/],
   ["Both gateways call the durable per-user rate limiter", /aidyvlo_consume_rate_limit/.test(gateway) && /aidyvlo_consume_rate_limit/.test(connector) ? /aidyvlo_consume_rate_limit/ : /$^/],
   ["Rate limiter uses authenticated identity and atomic upsert", rateLimitMigration.includes("auth.uid()") && rateLimitMigration.toLowerCase().includes("on conflict (user_id, scope, window_start)") ? /auth/ : /$^/],
   ["Rate limiter execution is not granted to anonymous users", rateLimitMigration.toLowerCase().includes("revoke all on function public.aidyvlo_consume_rate_limit(text, integer, integer) from public, anon") ? /revoke/ : /$^/],

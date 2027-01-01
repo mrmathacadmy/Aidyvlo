@@ -1,0 +1,30 @@
+# Aidyvlo live web search setup
+
+The chat UI now requests a live web search for normal text-chat prompts and attaches up to six compact, expandable source links beneath the assistant reply. Image, video, audio, and explicit connector/MCP command flows do not trigger this search.
+
+## Required setup
+
+1. Create a Brave Search API account and API key. The API key is a secret; never put it in frontend JavaScript, HTML, or GitHub.
+2. In the Supabase project, add the Edge Function secret `BRAVE_SEARCH_API_KEY` with the key value.
+3. Confirm `AIDYVLO_ALLOWED_ORIGINS` contains the exact production website origin (scheme + host, no path) for this function.
+4. Deploy the function:
+   ```sh
+   supabase functions deploy web-search
+   ```
+5. Apply the rate-limit scope migration after the existing rate-limit hardening migrations:
+   `20270103_web_search_rate_limit_scope.sql`.
+6. Test while signed in: ask a normal factual question. A small “Sources (N)” control should appear under the assistant response; tap it to reveal source names and open a source in a new tab.
+
+## Behavior and safeguards
+
+- Requires a valid Aidyvlo Supabase user session.
+- Uses the Brave Web Search API from the server-side Edge Function.
+- API key stays in Supabase secrets; no browser-side provider key.
+- Strict Safe Search, India targeting, HTTPS-only result links, bounded query/result sizes, 12 requests per user per minute, 12-second timeout, and redirects disabled.
+- Search is best-effort: if the provider is not configured or temporarily unavailable, chat still attempts to answer without live sources.
+- Source snippets are context for the AI, not proof that every claim is correct. Users should open important sources and verify them.
+- Provider account activation, pricing, and free credits can change. Check Brave's current dashboard before enabling paid usage.
+
+## Important
+
+A GitHub commit does not deploy a Supabase Edge Function or configure its secrets. The live search feature will not work until the function is deployed and the secret and allowed origin are configured.

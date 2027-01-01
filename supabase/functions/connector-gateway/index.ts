@@ -93,6 +93,14 @@ Deno.serve(async (req) => {
     if (!body || typeof body !== "object" || Array.isArray(body)) return respond({ success: false, error: "Invalid request body." }, 400);
     const connector = String(body?.connector || "");
     const action = String(body?.action || "");
+    const writeActions = new Set([
+      "microsoft_create_draft", "microsoft_upload_file", "create_draft",
+      "create_event", "upload_text_file", "create_document",
+      "create_spreadsheet", "create_presentation"
+    ]);
+    if (writeActions.has(action) && body?.confirmed !== true) {
+      return respond({ success: false, error: "User confirmation is required for this write action." }, 403);
+    }
     const providerToken = String(body?.provider_token || "");
     if (!providerToken || providerToken.length > 12000) {
       return respond({ success: false, error: "Provider authorization token missing. Re-authorize the connector." }, 400);

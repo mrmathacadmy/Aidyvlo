@@ -32,7 +32,7 @@ const checks = [
 
 let failed = false;
 for (const [label, pattern] of checks) {
-  const ok = pattern.test(gateway + "\n" + app + "\n" + connector);
+  const ok = pattern.test(gateway + "\n" + app + "\n" + connector + "\n" + rateLimitMigration);
   process.stdout.write((ok ? "[OK] " : "[FAIL] ") + label + "\n");
   if (!ok) failed = true;
 }

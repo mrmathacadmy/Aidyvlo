@@ -10,6 +10,7 @@ This document records implemented safeguards and the remaining work. It is not a
 - Request bodies are bounded (128 KB for MCP, 600 KB for the connector gateway).
 - MCP server destinations must use HTTPS and an administrator-controlled exact hostname allowlist. Redirects are rejected.
 - MCP tools must be explicitly allowlisted; configured write tools require a server-checked confirmation flag.
+- Connector write actions also require a server-checked `confirmed` flag. The browser confirmation dialog is a user-consent UX safeguard, not cryptographic proof of consent or a defense against a compromised browser/session; enforce provider scopes and server-side authorization for sensitive operations.
 - Outbound connector/MCP calls have timeouts; response sizes are bounded.
 - JSON responses include `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`.
 - Provider/server tokens are not intended to be committed to source control or stored in browser localStorage.

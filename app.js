@@ -901,7 +901,8 @@
         previousContext
           ? "RECENT CONVERSATION CONTEXT (use only when relevant):\n" + previousContext
           : "",
-        webContext,\n        "CURRENT USER REQUEST:\n" + prompt,
+        webContext,
+        "CURRENT USER REQUEST:\n" + prompt,
         "Return the useful result directly in this chat. Do not claim external actions were performed unless confirmed."
       ].filter(Boolean).join("\n\n");
       const data = await callAI({

@@ -940,7 +940,8 @@
         role: "assistant",
         content: String(answer),
         mediaType: ["image", "video", "audio"].includes(requestAction) ? requestAction : null,
-        media: ["image", "video", "audio"].includes(requestAction) ? data : null,\n        sources: webSources
+        media: ["image", "video", "audio"].includes(requestAction) ? data : null,
+        sources: webSources
       });
 
       renderMessages();

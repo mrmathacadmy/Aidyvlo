@@ -1069,14 +1069,24 @@
     }
   }
 
+  const CONNECTOR_WRITE_ACTIONS = new Set([
+    "microsoft_create_draft", "microsoft_upload_file", "create_draft",
+    "create_event", "upload_text_file", "create_document",
+    "create_spreadsheet", "create_presentation"
+  ]);
+
   async function runGoogleAction(connector, action, payload) {
     if (!db || !currentUser) throw new Error("Pehle Aidyvlo mein login karein.");
+    const confirmed = CONNECTOR_WRITE_ACTIONS.has(action)
+      ? window.confirm("Aidyvlo ko " + connector + " mein ye change karne ki permission dein? Ye action aapke account mein data create ya upload karega.")
+      : false;
+    if (CONNECTOR_WRITE_ACTIONS.has(action) && !confirmed) throw new Error("Action cancel kar diya gaya.");
     const { data: sessionData, error: sessionError } = await db.auth.getSession();
     if (sessionError) throw sessionError;
     const providerToken = sessionData.session?.provider_token;
     if (!providerToken) throw new Error("Google session token nahi mila. Connector ko dobara authorize karein.");
     const { data, error } = await db.functions.invoke("connector-gateway", {
-      body: { connector, action, provider_token: providerToken, ...payload }
+      body: { ...payload, connector, action, provider_token: providerToken, ...(confirmed ? { confirmed: true } : {}) }
     });
     if (error) throw error;
     if (!data?.success) throw new Error(data?.error || "Google action failed.");
@@ -1101,12 +1111,16 @@
 
   async function runMicrosoftAction(connector, action, payload) {
     if (!db || !currentUser) throw new Error("Pehle Aidyvlo mein login karein.");
+    const confirmed = CONNECTOR_WRITE_ACTIONS.has(action)
+      ? window.confirm("Aidyvlo ko " + connector + " mein ye change karne ki permission dein? Ye action aapke account mein data create ya upload karega.")
+      : false;
+    if (CONNECTOR_WRITE_ACTIONS.has(action) && !confirmed) throw new Error("Action cancel kar diya gaya.");
     const { data: sessionData, error: sessionError } = await db.auth.getSession();
     if (sessionError) throw sessionError;
     const providerToken = sessionData.session?.provider_token;
     if (!providerToken) throw new Error("Microsoft session token nahi mila. Authorize Microsoft par dobara click karein.");
     const { data, error } = await db.functions.invoke("connector-gateway", {
-      body: { connector, action, provider_token: providerToken, ...payload }
+      body: { ...payload, connector, action, provider_token: providerToken, ...(confirmed ? { confirmed: true } : {}) }
     });
     if (error) throw error;
     if (!data?.success) throw new Error(data?.error || "Microsoft action failed.");

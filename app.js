@@ -128,20 +128,9 @@
   async function initializeApp() {
     setText("year", new Date().getFullYear());
 
-    $("login-tab")?.addEventListener("click", () => setAuthMode("login"));
-    $("signup-tab")?.addEventListener("click", () => setAuthMode("signup"));
-
-    $("toggle-password")?.addEventListener("click", () => {
-      const input = $("password");
-      if (!input) return;
-
-      const reveal = input.type === "password";
-
-      input.type = reveal ? "text" : "password";
-      setText("toggle-password", reveal ? "Hide" : "Show");
+    document.querySelectorAll("[data-oauth-provider]").forEach(button => {
+      button.addEventListener("click", () => signInWithProvider(button.dataset.oauthProvider, button));
     });
-
-    $("auth-form")?.addEventListener("submit", handleAuth);
     $("settings-open")?.addEventListener("click", openSettings);
     $("settings-close")?.addEventListener("click", closeSettings);
     $("settings-modal")?.addEventListener("click", event => {
@@ -308,104 +297,27 @@
     }
   }
 
-  async function handleAuth(event) {
-    event.preventDefault();
-
-    if (!db || busy) {
-      if (!db) {
-        showMessage("auth-message", "Supabase load nahi hua. Page refresh karein.");
-      }
-      return;
-    }
-
-    const emailInput = $("email");
-    const passwordInput = $("password");
-
-    const email = emailInput?.value.trim() || "";
-    const password = passwordInput?.value || "";
-    const name = $("name")?.value.trim() || "";
-
-    if (!email || !password) {
-      showMessage("auth-message", "Email aur password dono bharein.");
-      return;
-    }
-
-    if (password.length < 6) {
-      showMessage(
-        "auth-message",
-        "Password kam se kam 6 characters ka hona chahiye."
-      );
-      return;
-    }
-
-    if (authMode === "signup" && !name) {
-      showMessage(
-        "auth-message",
-        "Account banane ke liye apna naam likhein."
-      );
-      return;
-    }
+  async function signInWithProvider(provider, button) {
+    if (!db || busy) return;
+    const allowedProviders = ["google", "facebook", "apple"];
+    if (!allowedProviders.includes(provider)) return;
 
     busy = true;
-
-    setButtonBusy(
-      "auth-submit",
-      true,
-      authMode === "signup" ? "Creating..." : "Logging in..."
-    );
-
-    showMessage(
-      "auth-message",
-      authMode === "signup"
-        ? "Account create ho raha hai..."
-        : "Login ho raha hai..."
-    );
+    document.querySelectorAll("[data-oauth-provider]").forEach(item => { item.disabled = true; });
+    if (button) button.classList.add("is-loading");
+    showMessage("auth-message", "Opening secure " + provider + " sign-in...");
 
     try {
-      let result;
-
-      if (authMode === "signup") {
-        result = await db.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { display_name: name }
-          }
-        });
-      } else {
-        result = await db.auth.signInWithPassword({
-          email,
-          password
-        });
-      }
-
-      if (result.error) throw result.error;
-
-      if (result.data?.session?.user) {
-        openDashboard(result.data.session.user);
-        showMessage("app-message", "Login successful.");
-      } else if (authMode === "signup") {
-        showMessage(
-          "auth-message",
-          "Account create ho gaya. Email confirmation maange to inbox check karein."
-        );
-      } else {
-        showMessage(
-          "auth-message",
-          "Login session nahi mili. Dobara try karein."
-        );
-      }
+      const redirectTo = window.location.origin + window.location.pathname;
+      const options = { redirectTo };
+      if (provider === "google") options.queryParams = { prompt: "select_account" };
+      const { error } = await db.auth.signInWithOAuth({ provider, options });
+      if (error) throw error;
     } catch (error) {
       showMessage("auth-message", friendlyError(error));
-    } finally {
       busy = false;
-
-      setButtonBusy("auth-submit", false);
-
-      setText(
-        "auth-submit",
-        authMode === "signup" ? "Create account" : "Login"
-      );
+      document.querySelectorAll("[data-oauth-provider]").forEach(item => { item.disabled = false; });
+      if (button) button.classList.remove("is-loading");
     }
   }
 

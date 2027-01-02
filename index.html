@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171525">
   <title>Aidyvlo — AI for Everything</title>
-  <link rel="stylesheet" href="style.css?v=20270102-oauth-chat-4">
+  <link rel="stylesheet" href="style.css?v=20270102-oauth-brand-1">
   <link rel="stylesheet" href="modules.css?v=2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20270102-oauth-chat-4" defer></script>
+  <script src="app.js?v=20270102-oauth-brand-1" defer></script>
   <script src="modules.js?v=20270101-dom-cleanup-1" defer></script>
 </head>
 <body>
@@ -24,9 +24,9 @@
         <p>Continue securely with an account provider.</p>
       </div>
       <div class="oauth-buttons" aria-label="Sign in options">
-        <button class="oauth-button google" type="button" data-oauth-provider="google"><span class="oauth-icon google-icon" aria-hidden="true">G</span><span>Continue with Google</span></button>
-        <button class="oauth-button facebook" type="button" data-oauth-provider="facebook"><span class="oauth-icon facebook-icon" aria-hidden="true">f</span><span>Continue with Facebook</span></button>
-        <button class="oauth-button apple" type="button" data-oauth-provider="apple"><span class="oauth-icon apple-icon" aria-hidden="true">●</span><span>Continue with Apple</span></button>
+        <button class="oauth-button google" type="button" data-oauth-provider="google"><span class="oauth-icon" aria-hidden="true"><svg viewBox="0 0 48 48" role="img" focusable="false"><path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.7c3.9-3.6 6-8.9 6-15Z"/><path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.8l-6.7-5.1c-1.8 1.2-4.1 2-6.8 2-5.2 0-9.6-3.5-11.2-8.2H5.9v5.3A20 20 0 0 0 24 44Z"/><path fill="#FBBC05" d="M12.8 27.9a12 12 0 0 1 0-7.8v-5.3H5.9a20 20 0 0 0 0 18.4l6.9-5.3Z"/><path fill="#EA4335" d="M24 11.9c3 0 5.7 1 7.8 3.1l5.8-5.8C34.1 5.9 29.5 4 24 4A20 20 0 0 0 5.9 14.8l6.9 5.3c1.6-4.7 6-8.2 11.2-8.2Z"/></svg></span><span>Continue with Google</span></button>
+        <button class="oauth-button facebook" type="button" data-oauth-provider="facebook"><span class="oauth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img" focusable="false"><path fill="#1877F2" d="M24 12a12 12 0 1 0-13.875 11.85v-8.38H7.08V12h3.045V9.356c0-3.005 1.79-4.665 4.53-4.665 1.312 0 2.684.234 2.684.234v2.95h-1.512c-1.49 0-1.954.925-1.954 1.874V12h3.325l-.532 3.47h-2.793v8.38A12.003 12.003 0 0 0 24 12Z"/></svg></span><span>Continue with Facebook</span></button>
+        <button class="oauth-button apple" type="button" data-oauth-provider="apple"><span class="oauth-icon" aria-hidden="true"><svg viewBox="0 0 24 24" role="img" focusable="false"><path fill="currentColor" d="M16.37 12.1c.02 2.1 1.84 2.8 1.86 2.81-.02.05-.29 1-.96 1.98-.58.85-1.18 1.7-2.13 1.72-.93.02-1.23-.55-2.3-.55-1.08 0-1.42.53-2.3.57-.92.03-1.62-.92-2.2-1.77-1.2-1.73-2.12-4.88-.89-7.01.61-1.06 1.7-1.73 2.87-1.75.9-.02 1.75.61 2.3.61.54 0 1.56-.76 2.63-.65.45.02 1.72.18 2.54 1.37-.07.04-1.52.89-1.5 2.67ZM14.83 6.2c.48-.58.8-1.39.71-2.2-.69.03-1.52.46-2.02 1.04-.44.5-.83 1.32-.73 2.1.77.06 1.56-.39 2.04-.94Z"/></svg></span><span>Continue with Apple</span></button>
       </div>
       <p id="auth-message" class="message" role="status" aria-live="polite"></p>
       <p class="oauth-note">New here? Your account is created automatically after you approve sign-in. Returning users are logged in.</p>

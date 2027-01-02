@@ -9,7 +9,7 @@ The chat UI now requests a live web search for normal text-chat prompts and atta
 3. Confirm `AIDYVLO_ALLOWED_ORIGINS` contains the exact production website origin (scheme + host, no path) for this function.
 4. Deploy the function:
    ```sh
-   supabase functions deploy web-search
+   supabase functions deploy web-search --no-verify-jwt
    ```
 5. Apply the migrations in order. After the existing rate-limit hardening migrations, apply both `20270103_web_search_rate_limit_scope.sql` and `20270104_rate_limit_web_search_table_scope.sql`. The latter updates the table-level constraint as well as the RPC, so web-search requests are not rejected by the database.
 6. Test while signed in: ask a normal factual question. A small “Sources (N)” control should appear under the assistant response; tap it to reveal source names and open a source in a new tab.
@@ -33,6 +33,9 @@ A manual deployment workflow is available at **Actions → Deploy Aidyvlo Edge F
 Before using it, the project owner (or an authorized adult managing the project) must add a GitHub Actions repository secret named `SUPABASE_ACCESS_TOKEN`. Create/manage that token only in the Supabase dashboard; never paste it into chat, source files, or a GitHub issue. The workflow targets the Aidyvlo Supabase project configured in the workflow and lets the operator choose `web-search`, `mcp-gateway`, `connector-gateway`, or `all`.
 
 This deploys function code only. It does **not** create provider secrets or apply SQL migrations. Configure `BRAVE_SEARCH_API_KEY` and `AIDYVLO_ALLOWED_ORIGINS` in Supabase Edge Function secrets separately, then apply the database migrations in the documented order.
+
+
+The deployment uses `--no-verify-jwt` because each function handles CORS preflight before checking the user's JWT itself with Supabase Auth. Keep the in-function `auth.getUser(jwt)` check enabled; never remove it. This flag is not permission to accept unauthenticated POST requests.
 
 ## Behavior and safeguards
 

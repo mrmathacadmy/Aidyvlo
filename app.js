@@ -172,11 +172,6 @@
       $("sidebar")?.classList.toggle("open")
     );
 
-    $("plus-button")?.addEventListener("click", event => {
-      event.stopPropagation();
-      $("plus-menu")?.classList.toggle("hidden");
-    });
-
     document.querySelectorAll("[data-tool]").forEach(button => {
       button.addEventListener("click", () => {
         navigate(button.dataset.tool);
@@ -200,8 +195,8 @@
     });
 
     $("chat-btn")?.addEventListener("click", sendChat);
+    updateComposerActions();
     $("voice-input-button")?.addEventListener("click", toggleVoiceInput);
-    $("voice-session-button")?.addEventListener("click", toggleVoiceSession);
 
     document.querySelectorAll("[data-chat-mode]").forEach(button => button.addEventListener("click", () => {
       chatMode = button.dataset.chatMode || "chat";
@@ -213,6 +208,7 @@
     $("connectors-close")?.addEventListener("click", () => hide("connectors-modal"));
     $("connectors-modal")?.addEventListener("click", event => { if(event.target === $("connectors-modal")) hide("connectors-modal"); });
 
+    $("chat-prompt")?.addEventListener("input", updateComposerActions);
     $("chat-prompt")?.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
@@ -698,6 +694,18 @@
     return appLanguage === "hi" ? "hi-IN" : "en-IN";
   }
 
+  function updateComposerActions() {
+    const input = $("chat-prompt");
+    const voice = $("voice-input-button");
+    const send = $("chat-btn");
+    if (!input || !voice || !send) return;
+    const hasText = Boolean(input.value.trim());
+    voice.classList.toggle("hidden", hasText);
+    send.classList.toggle("hidden", !hasText);
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 180) + "px";
+  }
+
   function toggleVoiceSession() {
     voiceSessionActive = !voiceSessionActive;
     const button = $("voice-session-button");
@@ -745,7 +753,10 @@
           else interim += transcript;
         }
         const input = $("chat-prompt");
-        if (input) input.value = [finalText, interim].filter(Boolean).join(" ").trim();
+        if (input) {
+          input.value = [finalText, interim].filter(Boolean).join(" ").trim();
+          updateComposerActions();
+        }
       };
       recognition.onerror = event => {
         showMessage("app-message", "Voice input error: " + (event.error || "unknown"));
@@ -757,6 +768,7 @@
         if (finalText.trim()) {
           const input = $("chat-prompt");
           if (input) input.value = finalText.trim();
+          updateComposerActions();
           if (voiceSessionActive) voiceSessionPendingReply = true;
           sendChat();
         } else if (voiceSessionActive) {

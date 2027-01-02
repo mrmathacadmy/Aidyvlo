@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171525">
   <title>Aidyvlo — AI for Everything</title>
-  <link rel="stylesheet" href="style.css?v=20270102-code-cards-1">
+  <link rel="stylesheet" href="style.css?v=20270102-chat-composer-2">
   <link rel="stylesheet" href="modules.css?v=2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20270102-code-cards-1" defer></script>
+  <script src="app.js?v=20270102-chat-composer-2" defer></script>
   <script src="modules.js?v=20270101-dom-cleanup-1" defer></script>
 </head>
 <body>
@@ -98,13 +98,11 @@
               <button type="button" data-tool="research">⌕ <span>Research</span></button>
             </div>
             <div class="composer">
-              <button id="plus-button" class="plus-button" type="button" aria-label="Add tools">＋</button>
-              <button id="voice-input-button" class="plus-button voice-input-button" type="button" aria-label="Start voice input" title="Speak your message">🎙</button>
-              <button id="voice-session-button" class="plus-button voice-input-button" type="button" aria-label="Start hands-free voice conversation" title="Start hands-free voice conversation">☎</button>
-              <textarea id="chat-prompt" rows="1" placeholder="Message Aidyvlo..."></textarea>
-              <button id="chat-btn" class="send-button" type="button" aria-label="Send message">↑</button>
+              <textarea id="chat-prompt" rows="1" placeholder="Message Aidyvlo..." aria-label="Message Aidyvlo"></textarea>
+              <button id="voice-input-button" class="composer-action voice-input-button" type="button" aria-label="Start voice input" title="Voice input">🎙</button>
+              <button id="chat-btn" class="composer-action send-button hidden" type="button" aria-label="Send message" title="Send message">↑</button>
             </div>
-            <div class="composer-tools"><button type="button" class="media-mode" data-chat-mode="image">＋ Image</button><button type="button" class="media-mode" data-chat-mode="video">＋ Video</button><span id="chat-mode-label">Chat mode</span></div>
+            <div class="composer-tools hidden"><button type="button" class="media-mode" data-chat-mode="image">＋ Image</button><button type="button" class="media-mode" data-chat-mode="video">＋ Video</button><span id="chat-mode-label">Chat mode</span></div>
             <p class="composer-note">Aidyvlo can make mistakes. Check important information.</p>
           </div>
           <div id="chat-result" class="result hidden"></div>

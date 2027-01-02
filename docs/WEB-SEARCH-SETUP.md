@@ -30,7 +30,7 @@ The fifth migration updates the database table constraint to accept the `web-sea
 
 A manual deployment workflow is available at **Actions → Deploy Aidyvlo Edge Functions → Run workflow**.
 
-Before using it, the project owner (or an authorized adult managing the project) must add a GitHub Actions repository secret named `SUPABASE_ACCESS_TOKEN`. Create/manage that token only in the Supabase dashboard; never paste it into chat, source files, or a GitHub issue. The workflow targets the Aidyvlo Supabase project configured in the workflow and lets the operator choose `web-search`, `mcp-gateway`, `connector-gateway`, or `all`.
+Before using it, the project owner (or an authorized adult managing the project) must add a GitHub Actions repository secret named `SUPABASE_ACCESS_TOKEN`. Configure the GitHub `production` environment with required reviewers and deployment branch restrictions so a trusted reviewer approves production deployments. The workflow only runs deployments from `main`. Create/manage that token only in the Supabase dashboard; never paste it into chat, source files, or a GitHub issue. The workflow targets the Aidyvlo Supabase project configured in the workflow and lets the operator choose `web-search`, `mcp-gateway`, `connector-gateway`, or `all`.
 
 This deploys function code only. It does **not** create provider secrets or apply SQL migrations. Configure `BRAVE_SEARCH_API_KEY` and `AIDYVLO_ALLOWED_ORIGINS` in Supabase Edge Function secrets separately, then apply the database migrations in the documented order.
 

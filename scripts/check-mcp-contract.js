@@ -9,6 +9,7 @@ const hardenedRateLimitMigration = fs.readFileSync(path.join(root, "supabase/mig
 const webSearch = fs.readFileSync(path.join(root, "supabase/functions/web-search/index.ts"), "utf8");
 const webSearchRateLimitMigration = fs.readFileSync(path.join(root, "supabase/migrations/20270103_web_search_rate_limit_scope.sql"), "utf8");
 const webSearchTableScopeMigration = fs.readFileSync(path.join(root, "supabase/migrations/20270104_rate_limit_web_search_table_scope.sql"), "utf8");
+const deployWorkflow = fs.readFileSync(path.join(root, ".github/workflows/deploy-edge-functions.yml"), "utf8");
 
 const checks = [
   ["Live web search validates the signed-in Aidyvlo user", /supabase\.auth\.getUser\(jwt\)/.test(webSearch) ? /getUser/ : /$^/],
@@ -17,6 +18,8 @@ const checks = [
   ["Live web search uses bounded timeout and per-user rate limiting", /AbortSignal\.timeout\(12000\)/.test(webSearch) && /p_scope: "web-search", p_limit: 12/.test(webSearch) ? /web-search/ : /$^/],
   ["Chat sends live search context and displays saved source links", /webContext/.test(app) && /sources: webSources/.test(app) && /chat-resources-toggle/.test(app) ? /webContext/ : /$^/],
   ["Rate limiter RPC and table constraint permit the web-search scope", /web-search/.test(webSearchRateLimitMigration) && /connector-gateway/.test(webSearchRateLimitMigration) && /mcp-gateway/.test(webSearchRateLimitMigration) && /add constraint rate_limit_windows_scope_check/i.test(webSearchTableScopeMigration) && /web-search/.test(webSearchTableScopeMigration) ? /web-search/ : /$^/],
+  ["All Edge Functions handle CORS preflight before custom JWT validation", [gateway, connector, webSearch].every(source => source.indexOf('req.method === "OPTIONS"') >= 0 && source.indexOf('req.method === "OPTIONS"') < source.indexOf("auth.getUser(jwt)")) ? /OPTIONS/ : /$^/],
+  ["Manual deploy workflow preserves in-function JWT validation", /--no-verify-jwt/.test(deployWorkflow) && /SUPABASE_ACCESS_TOKEN/.test(deployWorkflow) ? /--no-verify-jwt/ : /$^/],
   ["Gateway validates the signed-in Aidyvlo user", /supabase\.auth\.getUser\(jwt\)/],
   ["Gateway requires HTTPS", /url\.protocol !== "https:"/],
   ["Gateway enforces an exact host allowlist", /AIDYVLO_MCP_ALLOWED_HOSTS/],

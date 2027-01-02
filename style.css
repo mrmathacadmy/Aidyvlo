@@ -268,3 +268,19 @@ html,body{min-height:100%;height:100%}
 body[data-theme="dark"] .chat-bubble.user{background:#30303a;color:#f3f2f7}
 body[data-theme="dark"] .message-edit-panel{background:#1c1b29;border-color:var(--line)}
 body[data-theme="dark"] .message-edit-controls .message-edit-submit{background:#f3f3f3;color:#171717;border-color:#f3f3f3}
+
+
+/* Password-free social sign-in */
+.oauth-buttons{display:flex;flex-direction:column;gap:12px;margin:28px 0 12px}
+.oauth-button{width:100%;min-height:52px;display:flex;align-items:center;justify-content:center;gap:12px;padding:10px 16px;border:1px solid #d9d9e2;border-radius:13px;background:#fff;color:#22212a;font-size:14px;font-weight:650;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+.oauth-button:hover{background:#f8f8fb;border-color:#aaa7b8}
+.oauth-button:active{transform:scale(.99)}
+.oauth-button:disabled{opacity:.58;cursor:wait}
+.oauth-icon{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
+.google-icon{font-family:Arial,sans-serif;color:#4285f4}
+.facebook-icon{border-radius:50%;background:#1877f2;color:#fff;font-family:Arial,sans-serif;font-size:19px;align-items:flex-end}
+.apple-icon{color:#111;font-size:22px}
+.oauth-note{margin:18px 0 0;text-align:center;color:var(--muted);font-size:11px;line-height:1.6}
+body[data-theme="dark"] .oauth-button{background:#242333;color:#f5f4fa;border-color:#454356}
+body[data-theme="dark"] .oauth-button:hover{background:#302e42}
+body[data-theme="dark"] .apple-icon{color:#fff}

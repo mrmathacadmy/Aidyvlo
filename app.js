@@ -843,6 +843,7 @@
 
     busy = true;
     input.value = "";
+    updateComposerActions();
 
     chatMessages.push({
       role: "user",
@@ -985,6 +986,7 @@
     } finally {
       busy = false;
       setButtonBusy("chat-btn", false);
+      updateComposerActions();
       if (voiceSessionPendingReply) {
         voiceSessionPendingReply = false;
         if (voiceSessionActive && lastVoiceReply) {

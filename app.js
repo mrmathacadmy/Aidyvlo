@@ -794,14 +794,16 @@
   }
 
   async function searchWebForChat(query) {
-    if (!db || !currentUser || !query) return [];
+    if (!db || !currentUser || !query) return { results: [], warning: "Sign in to use live web search." };
     try {
       const { data, error } = await db.functions.invoke("web-search", {
         body: { query: String(query).slice(0, 600), country: "IN", search_lang: /[अ-ॿ]/.test(query) ? "hi" : "en" }
       });
       if (error) throw error;
-      if (!data?.success || !Array.isArray(data.results)) return [];
-      return data.results.slice(0, 6).filter(item =>
+      if (!data?.success || !Array.isArray(data.results)) {
+        return { results: [], warning: String(data?.error || "Live web search is temporarily unavailable.").slice(0, 180) };
+      }
+      const results = data.results.slice(0, 6).filter(item =>
         item && typeof item.title === "string" &&
         typeof item.url === "string" && (() => { try { return new URL(item.url).protocol === "https:"; } catch (_) { return false; } })()
       ).map(item => ({
@@ -810,9 +812,10 @@
         description: String(item.description || "").slice(0, 320),
         domain: String(item.domain || "").slice(0, 100)
       }));
+      return { results, warning: results.length ? "" : "No live web sources were found for this question." };
     } catch (error) {
       console.warn("Web search unavailable:", String(error?.message || error).slice(0, 160));
-      return [];
+      return { results: [], warning: "Live web search is unavailable right now. The AI will answer without live sources." };
     }
   }
 
@@ -864,7 +867,10 @@
         return;
       }
       const route = resolveChatRoute(prompt, chatMode);
-      const webSources = ["chat"].includes(route.action || "chat") ? await searchWebForChat(prompt) : [];
+      const webSearch = ["chat"].includes(route.action || "chat")
+        ? await searchWebForChat(prompt)
+        : { results: [], warning: "" };
+      const webSources = webSearch.results;
       const webContext = webSources.length
         ? "LIVE WEB SEARCH SOURCES (use these to ground the answer; do not invent facts beyond them):\\n" +
           webSources.map((source, index) => (index + 1) + ". " + source.title + " — " + source.url + "\\n" + source.description).join("\\n\\n")
@@ -941,7 +947,8 @@
         content: String(answer),
         mediaType: ["image", "video", "audio"].includes(requestAction) ? requestAction : null,
         media: ["image", "video", "audio"].includes(requestAction) ? data : null,
-        sources: webSources
+        sources: webSources,
+        searchWarning: webSearch.warning
       });
 
       renderMessages();
@@ -1579,6 +1586,12 @@
         });
         resourceWrap.append(toggle, list);
         bubble.appendChild(resourceWrap);
+      }
+      if (item.role === "assistant" && item.searchWarning) {
+        const searchStatus = document.createElement("div");
+        searchStatus.className = "muted chat-search-status";
+        searchStatus.textContent = "Live search: " + item.searchWarning;
+        bubble.appendChild(searchStatus);
       }
       if (item.role === "assistant" && item.content) {
         const speak = document.createElement("button");

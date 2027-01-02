@@ -1538,6 +1538,92 @@
     search.addEventListener("input",render);render();show("connectors-modal");search.focus();
   }
 
+
+  function copyCodeText(code, button) {
+    const text = code || "";
+    const copied = () => {
+      button.textContent = "Copied";
+      button.classList.add("copied");
+      window.setTimeout(() => {
+        button.textContent = "Copy";
+        button.classList.remove("copied");
+      }, 1600);
+    };
+
+    const fallback = () => {
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      try {
+        if (document.execCommand("copy")) copied();
+        else button.textContent = "Select code";
+      } catch (_) {
+        button.textContent = "Select code";
+      }
+      field.remove();
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(copied).catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function renderAssistantContent(container, content) {
+    const source = String(content || "");
+    const codePattern = /```([a-zA-Z0-9_+.#-]*)\s*\n([\s\S]*?)```/g;
+    let cursor = 0;
+    let match;
+
+    while ((match = codePattern.exec(source)) !== null) {
+      const before = source.slice(cursor, match.index);
+      if (before.trim()) {
+        const paragraph = document.createElement("div");
+        paragraph.className = "assistant-prose";
+        paragraph.textContent = before.trim();
+        container.appendChild(paragraph);
+      }
+
+      const card = document.createElement("section");
+      card.className = "assistant-code-card";
+      const toolbar = document.createElement("div");
+      toolbar.className = "assistant-code-toolbar";
+      const language = document.createElement("span");
+      language.className = "assistant-code-language";
+      language.textContent = match[1] || "Code";
+
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "assistant-code-copy";
+      copy.textContent = "Copy";
+      copy.setAttribute("aria-label", "Copy generated code");
+      const codeText = match[2].replace(/\n$/, "");
+      copy.addEventListener("click", () => copyCodeText(codeText, copy));
+
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.textContent = codeText;
+      pre.appendChild(code);
+      toolbar.append(language, copy);
+      card.append(toolbar, pre);
+      container.appendChild(card);
+      cursor = codePattern.lastIndex;
+    }
+
+    const remaining = source.slice(cursor);
+    if (remaining.trim()) {
+      const paragraph = document.createElement("div");
+      paragraph.className = "assistant-prose";
+      paragraph.textContent = remaining.trim();
+      container.appendChild(paragraph);
+    }
+    if (!source.trim()) container.textContent = "";
+  }
+
   function renderMessages() {
     const thread = $("chat-thread");
     if (!thread) return;
@@ -1556,7 +1642,11 @@
         "chat-bubble " +
         (item.role === "user" ? "user" : "assistant");
 
-      bubble.textContent = item.content || "";
+      if (item.role === "assistant") {
+        renderAssistantContent(bubble, item.content || "");
+      } else {
+        bubble.textContent = item.content || "";
+      }
 
       thread.appendChild(bubble);
       if (item.role === "assistant" && Array.isArray(item.sources) && item.sources.length) {

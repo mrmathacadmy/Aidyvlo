@@ -276,11 +276,7 @@ body[data-theme="dark"] .message-edit-controls .message-edit-submit{background:#
 .oauth-button:hover{background:#f8f8fb;border-color:#aaa7b8}
 .oauth-button:active{transform:scale(.99)}
 .oauth-button:disabled{opacity:.58;cursor:wait}
-.oauth-icon{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:18px}
-.google-icon{font-family:Arial,sans-serif;color:#4285f4}
-.facebook-icon{border-radius:50%;background:#1877f2;color:#fff;font-family:Arial,sans-serif;font-size:19px;align-items:flex-end}
-.apple-icon{color:#111;font-size:22px}
+.oauth-icon{width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;flex:0 0 22px}.oauth-icon svg{display:block;width:22px;height:22px}
 .oauth-note{margin:18px 0 0;text-align:center;color:var(--muted);font-size:11px;line-height:1.6}
 body[data-theme="dark"] .oauth-button{background:#242333;color:#f5f4fa;border-color:#454356}
 body[data-theme="dark"] .oauth-button:hover{background:#302e42}
-body[data-theme="dark"] .apple-icon{color:#fff}

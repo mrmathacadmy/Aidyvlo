@@ -11,8 +11,7 @@ The chat UI now requests a live web search for normal text-chat prompts and atta
    ```sh
    supabase functions deploy web-search
    ```
-5. Apply the rate-limit scope migration after the existing rate-limit hardening migrations:
-   `20270103_web_search_rate_limit_scope.sql`.
+5. Apply the migrations in order. After the existing rate-limit hardening migrations, apply both `20270103_web_search_rate_limit_scope.sql` and `20270104_rate_limit_web_search_table_scope.sql`. The latter updates the table-level constraint as well as the RPC, so web-search requests are not rejected by the database.
 6. Test while signed in: ask a normal factual question. A small “Sources (N)” control should appear under the assistant response; tap it to reveal source names and open a source in a new tab.
 
 ## Deploy from GitHub Actions (phone-friendly)

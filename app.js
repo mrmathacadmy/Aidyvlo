@@ -44,7 +44,9 @@
       return "Account pehle se registered hai. Login karein.";
 
     if (lower.includes("unsupported provider") || lower.includes("provider is not enabled"))
-      return "Ye sign-in option abhi Supabase me enable nahi hai. Project Dashboard > Authentication > Sign In / Providers me is provider ko enable karke uske official credentials save karein.";\n\n    if (lower.includes("failed to fetch"))
+      return "Ye sign-in option abhi Supabase me enable nahi hai. Project Dashboard > Authentication > Sign In / Providers me is provider ko enable karke uske official credentials save karein.";
+
+    if (lower.includes("failed to fetch"))
       return "Internet connection ya Supabase server check karein.";
 
     return message;

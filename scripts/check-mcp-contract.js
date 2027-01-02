@@ -53,7 +53,7 @@ const checks = [
 
 let failed = false;
 for (const [label, pattern] of checks) {
-  const ok = pattern.test(gateway + "\n" + app + "\n" + connector + "\n" + webSearch + "\n" + rateLimitMigration + "\n" + hardenedRateLimitMigration + "\n" + webSearchRateLimitMigration);
+  const ok = pattern.test(gateway + "\n" + app + "\n" + connector + "\n" + webSearch + "\n" + rateLimitMigration + "\n" + hardenedRateLimitMigration + "\n" + webSearchRateLimitMigration + "\n" + webSearchTableScopeMigration + "\n" + deployWorkflow);
   process.stdout.write((ok ? "[OK] " : "[FAIL] ") + label + "\n");
   if (!ok) failed = true;
 }

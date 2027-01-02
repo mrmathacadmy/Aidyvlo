@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#171525">
   <title>Aidyvlo — AI for Everything</title>
-  <link rel="stylesheet" href="style.css?v=20261229-chat-first-1">
+  <link rel="stylesheet" href="style.css?v=20270102-oauth-chat-4">
   <link rel="stylesheet" href="modules.css?v=2">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=20270101-live-web-sources-1" defer></script>
+  <script src="app.js?v=20270102-oauth-chat-4" defer></script>
   <script src="modules.js?v=20270101-dom-cleanup-1" defer></script>
 </head>
 <body>
@@ -20,30 +20,17 @@
     <div class="auth-card">
       <div class="auth-heading">
         <span class="eyebrow">YOUR AI SPACE</span>
-        <h1>Make ideas <span>happen.</span></h1>
-        <p>One place for your creativity, work and AI.</p>
+        <h1>Welcome to <span>Aidyvlo.</span></h1>
+        <p>Continue securely with an account provider.</p>
       </div>
-      <div class="auth-tabs">
-        <button id="login-tab" class="tab active" type="button">Login</button>
-        <button id="signup-tab" class="tab" type="button">Create account</button>
+      <div class="oauth-buttons" aria-label="Sign in options">
+        <button class="oauth-button google" type="button" data-oauth-provider="google"><span class="oauth-icon google-icon" aria-hidden="true">G</span><span>Continue with Google</span></button>
+        <button class="oauth-button facebook" type="button" data-oauth-provider="facebook"><span class="oauth-icon facebook-icon" aria-hidden="true">f</span><span>Continue with Facebook</span></button>
+        <button class="oauth-button apple" type="button" data-oauth-provider="apple"><span class="oauth-icon apple-icon" aria-hidden="true">●</span><span>Continue with Apple</span></button>
       </div>
-      <form id="auth-form">
-        <label id="name-field" class="field hidden">Your name
-          <input id="name" maxlength="60" autocomplete="name" placeholder="Enter your name">
-        </label>
-        <label class="field">Email address
-          <input id="email" type="email" required autocomplete="email" placeholder="name@example.com">
-        </label>
-        <label class="field">Password
-          <div class="password-row">
-            <input id="password" type="password" minlength="6" required autocomplete="current-password" placeholder="At least 6 characters">
-            <button id="toggle-password" type="button" class="show-pass">Show</button>
-          </div>
-        </label>
-        <button id="auth-submit" class="primary full" type="submit">Login</button>
-      </form>
       <p id="auth-message" class="message" role="status" aria-live="polite"></p>
-      <p class="fine-print">By continuing, you agree to use Aidyvlo responsibly.</p>
+      <p class="oauth-note">New here? Your account is created automatically after you approve sign-in. Returning users are logged in.</p>
+      <p class="fine-print">Aidyvlo never asks you to create or remember another password.</p>
     </div>
   </section>
 
@@ -98,13 +85,11 @@
               <button type="button" data-tool="research">⌕ <span>Research</span></button>
             </div>
             <div class="composer">
-              <button id="plus-button" class="plus-button" type="button" aria-label="Add tools">＋</button>
-              <button id="voice-input-button" class="plus-button voice-input-button" type="button" aria-label="Start voice input" title="Speak your message">🎙</button>
-              <button id="voice-session-button" class="plus-button voice-input-button" type="button" aria-label="Start hands-free voice conversation" title="Start hands-free voice conversation">☎</button>
-              <textarea id="chat-prompt" rows="1" placeholder="Message Aidyvlo..."></textarea>
-              <button id="chat-btn" class="send-button" type="button" aria-label="Send message">↑</button>
+              <textarea id="chat-prompt" rows="1" placeholder="Message Aidyvlo..." aria-label="Message Aidyvlo"></textarea>
+              <button id="voice-input-button" class="composer-action voice-input-button" type="button" aria-label="Start voice input" title="Voice input">🎙</button>
+              <button id="chat-btn" class="composer-action send-button hidden" type="button" aria-label="Send message" title="Send message">↑</button>
             </div>
-            <div class="composer-tools"><button type="button" class="media-mode" data-chat-mode="image">＋ Image</button><button type="button" class="media-mode" data-chat-mode="video">＋ Video</button><span id="chat-mode-label">Chat mode</span></div>
+            <div class="composer-tools hidden"><button type="button" class="media-mode" data-chat-mode="image">＋ Image</button><button type="button" class="media-mode" data-chat-mode="video">＋ Video</button><span id="chat-mode-label">Chat mode</span></div>
             <p class="composer-note">Aidyvlo can make mistakes. Check important information.</p>
           </div>
           <div id="chat-result" class="result hidden"></div>

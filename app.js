@@ -128,20 +128,9 @@
   async function initializeApp() {
     setText("year", new Date().getFullYear());
 
-    $("login-tab")?.addEventListener("click", () => setAuthMode("login"));
-    $("signup-tab")?.addEventListener("click", () => setAuthMode("signup"));
-
-    $("toggle-password")?.addEventListener("click", () => {
-      const input = $("password");
-      if (!input) return;
-
-      const reveal = input.type === "password";
-
-      input.type = reveal ? "text" : "password";
-      setText("toggle-password", reveal ? "Hide" : "Show");
+    document.querySelectorAll("[data-oauth-provider]").forEach(button => {
+      button.addEventListener("click", () => signInWithProvider(button.dataset.oauthProvider, button));
     });
-
-    $("auth-form")?.addEventListener("submit", handleAuth);
     $("settings-open")?.addEventListener("click", openSettings);
     $("settings-close")?.addEventListener("click", closeSettings);
     $("settings-modal")?.addEventListener("click", event => {
@@ -172,11 +161,6 @@
       $("sidebar")?.classList.toggle("open")
     );
 
-    $("plus-button")?.addEventListener("click", event => {
-      event.stopPropagation();
-      $("plus-menu")?.classList.toggle("hidden");
-    });
-
     document.querySelectorAll("[data-tool]").forEach(button => {
       button.addEventListener("click", () => {
         navigate(button.dataset.tool);
@@ -200,8 +184,8 @@
     });
 
     $("chat-btn")?.addEventListener("click", sendChat);
+    updateComposerActions();
     $("voice-input-button")?.addEventListener("click", toggleVoiceInput);
-    $("voice-session-button")?.addEventListener("click", toggleVoiceSession);
 
     document.querySelectorAll("[data-chat-mode]").forEach(button => button.addEventListener("click", () => {
       chatMode = button.dataset.chatMode || "chat";
@@ -213,6 +197,7 @@
     $("connectors-close")?.addEventListener("click", () => hide("connectors-modal"));
     $("connectors-modal")?.addEventListener("click", event => { if(event.target === $("connectors-modal")) hide("connectors-modal"); });
 
+    $("chat-prompt")?.addEventListener("input", updateComposerActions);
     $("chat-prompt")?.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
@@ -312,104 +297,27 @@
     }
   }
 
-  async function handleAuth(event) {
-    event.preventDefault();
-
-    if (!db || busy) {
-      if (!db) {
-        showMessage("auth-message", "Supabase load nahi hua. Page refresh karein.");
-      }
-      return;
-    }
-
-    const emailInput = $("email");
-    const passwordInput = $("password");
-
-    const email = emailInput?.value.trim() || "";
-    const password = passwordInput?.value || "";
-    const name = $("name")?.value.trim() || "";
-
-    if (!email || !password) {
-      showMessage("auth-message", "Email aur password dono bharein.");
-      return;
-    }
-
-    if (password.length < 6) {
-      showMessage(
-        "auth-message",
-        "Password kam se kam 6 characters ka hona chahiye."
-      );
-      return;
-    }
-
-    if (authMode === "signup" && !name) {
-      showMessage(
-        "auth-message",
-        "Account banane ke liye apna naam likhein."
-      );
-      return;
-    }
+  async function signInWithProvider(provider, button) {
+    if (!db || busy) return;
+    const allowedProviders = ["google", "facebook", "apple"];
+    if (!allowedProviders.includes(provider)) return;
 
     busy = true;
-
-    setButtonBusy(
-      "auth-submit",
-      true,
-      authMode === "signup" ? "Creating..." : "Logging in..."
-    );
-
-    showMessage(
-      "auth-message",
-      authMode === "signup"
-        ? "Account create ho raha hai..."
-        : "Login ho raha hai..."
-    );
+    document.querySelectorAll("[data-oauth-provider]").forEach(item => { item.disabled = true; });
+    if (button) button.classList.add("is-loading");
+    showMessage("auth-message", "Opening secure " + provider + " sign-in...");
 
     try {
-      let result;
-
-      if (authMode === "signup") {
-        result = await db.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { display_name: name }
-          }
-        });
-      } else {
-        result = await db.auth.signInWithPassword({
-          email,
-          password
-        });
-      }
-
-      if (result.error) throw result.error;
-
-      if (result.data?.session?.user) {
-        openDashboard(result.data.session.user);
-        showMessage("app-message", "Login successful.");
-      } else if (authMode === "signup") {
-        showMessage(
-          "auth-message",
-          "Account create ho gaya. Email confirmation maange to inbox check karein."
-        );
-      } else {
-        showMessage(
-          "auth-message",
-          "Login session nahi mili. Dobara try karein."
-        );
-      }
+      const redirectTo = window.location.origin + window.location.pathname;
+      const options = { redirectTo };
+      if (provider === "google") options.queryParams = { prompt: "select_account" };
+      const { error } = await db.auth.signInWithOAuth({ provider, options });
+      if (error) throw error;
     } catch (error) {
       showMessage("auth-message", friendlyError(error));
-    } finally {
       busy = false;
-
-      setButtonBusy("auth-submit", false);
-
-      setText(
-        "auth-submit",
-        authMode === "signup" ? "Create account" : "Login"
-      );
+      document.querySelectorAll("[data-oauth-provider]").forEach(item => { item.disabled = false; });
+      if (button) button.classList.remove("is-loading");
     }
   }
 
@@ -698,6 +606,18 @@
     return appLanguage === "hi" ? "hi-IN" : "en-IN";
   }
 
+  function updateComposerActions() {
+    const input = $("chat-prompt");
+    const voice = $("voice-input-button");
+    const send = $("chat-btn");
+    if (!input || !voice || !send) return;
+    const hasText = Boolean(input.value.trim());
+    voice.classList.toggle("hidden", hasText);
+    send.classList.toggle("hidden", !hasText);
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, 180) + "px";
+  }
+
   function toggleVoiceSession() {
     voiceSessionActive = !voiceSessionActive;
     const button = $("voice-session-button");
@@ -745,7 +665,10 @@
           else interim += transcript;
         }
         const input = $("chat-prompt");
-        if (input) input.value = [finalText, interim].filter(Boolean).join(" ").trim();
+        if (input) {
+          input.value = [finalText, interim].filter(Boolean).join(" ").trim();
+          updateComposerActions();
+        }
       };
       recognition.onerror = event => {
         showMessage("app-message", "Voice input error: " + (event.error || "unknown"));
@@ -757,6 +680,7 @@
         if (finalText.trim()) {
           const input = $("chat-prompt");
           if (input) input.value = finalText.trim();
+          updateComposerActions();
           if (voiceSessionActive) voiceSessionPendingReply = true;
           sendChat();
         } else if (voiceSessionActive) {
@@ -794,14 +718,16 @@
   }
 
   async function searchWebForChat(query) {
-    if (!db || !currentUser || !query) return [];
+    if (!db || !currentUser || !query) return { results: [], warning: "Sign in to use live web search." };
     try {
       const { data, error } = await db.functions.invoke("web-search", {
         body: { query: String(query).slice(0, 600), country: "IN", search_lang: /[अ-ॿ]/.test(query) ? "hi" : "en" }
       });
       if (error) throw error;
-      if (!data?.success || !Array.isArray(data.results)) return [];
-      return data.results.slice(0, 6).filter(item =>
+      if (!data?.success || !Array.isArray(data.results)) {
+        return { results: [], warning: String(data?.error || "Live web search is temporarily unavailable.").slice(0, 180) };
+      }
+      const results = data.results.slice(0, 6).filter(item =>
         item && typeof item.title === "string" &&
         typeof item.url === "string" && (() => { try { return new URL(item.url).protocol === "https:"; } catch (_) { return false; } })()
       ).map(item => ({
@@ -810,9 +736,10 @@
         description: String(item.description || "").slice(0, 320),
         domain: String(item.domain || "").slice(0, 100)
       }));
+      return { results, warning: results.length ? "" : "No live web sources were found for this question." };
     } catch (error) {
       console.warn("Web search unavailable:", String(error?.message || error).slice(0, 160));
-      return [];
+      return { results: [], warning: "Live web search is unavailable right now. The AI will answer without live sources." };
     }
   }
 
@@ -828,6 +755,7 @@
 
     busy = true;
     input.value = "";
+    updateComposerActions();
 
     chatMessages.push({
       role: "user",
@@ -864,7 +792,10 @@
         return;
       }
       const route = resolveChatRoute(prompt, chatMode);
-      const webSources = ["chat"].includes(route.action || "chat") ? await searchWebForChat(prompt) : [];
+      const webSearch = ["chat"].includes(route.action || "chat")
+        ? await searchWebForChat(prompt)
+        : { results: [], warning: "" };
+      const webSources = webSearch.results;
       const webContext = webSources.length
         ? "LIVE WEB SEARCH SOURCES (use these to ground the answer; do not invent facts beyond them):\\n" +
           webSources.map((source, index) => (index + 1) + ". " + source.title + " — " + source.url + "\\n" + source.description).join("\\n\\n")
@@ -941,7 +872,8 @@
         content: String(answer),
         mediaType: ["image", "video", "audio"].includes(requestAction) ? requestAction : null,
         media: ["image", "video", "audio"].includes(requestAction) ? data : null,
-        sources: webSources
+        sources: webSources,
+        searchWarning: webSearch.warning
       });
 
       renderMessages();
@@ -966,6 +898,7 @@
     } finally {
       busy = false;
       setButtonBusy("chat-btn", false);
+      updateComposerActions();
       if (voiceSessionPendingReply) {
         voiceSessionPendingReply = false;
         if (voiceSessionActive && lastVoiceReply) {
@@ -1531,6 +1464,92 @@
     search.addEventListener("input",render);render();show("connectors-modal");search.focus();
   }
 
+
+  function copyCodeText(code, button) {
+    const text = code || "";
+    const copied = () => {
+      button.textContent = "Copied";
+      button.classList.add("copied");
+      window.setTimeout(() => {
+        button.textContent = "Copy";
+        button.classList.remove("copied");
+      }, 1600);
+    };
+
+    const fallback = () => {
+      const field = document.createElement("textarea");
+      field.value = text;
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      field.select();
+      try {
+        if (document.execCommand("copy")) copied();
+        else button.textContent = "Select code";
+      } catch (_) {
+        button.textContent = "Select code";
+      }
+      field.remove();
+    };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(copied).catch(fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function renderAssistantContent(container, content) {
+    const source = String(content || "");
+    const codePattern = /```([a-zA-Z0-9_+.#-]*)\s*\n([\s\S]*?)```/g;
+    let cursor = 0;
+    let match;
+
+    while ((match = codePattern.exec(source)) !== null) {
+      const before = source.slice(cursor, match.index);
+      if (before.trim()) {
+        const paragraph = document.createElement("div");
+        paragraph.className = "assistant-prose";
+        paragraph.textContent = before.trim();
+        container.appendChild(paragraph);
+      }
+
+      const card = document.createElement("section");
+      card.className = "assistant-code-card";
+      const toolbar = document.createElement("div");
+      toolbar.className = "assistant-code-toolbar";
+      const language = document.createElement("span");
+      language.className = "assistant-code-language";
+      language.textContent = match[1] || "Code";
+
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "assistant-code-copy";
+      copy.textContent = "Copy";
+      copy.setAttribute("aria-label", "Copy generated code");
+      const codeText = match[2].replace(/\n$/, "");
+      copy.addEventListener("click", () => copyCodeText(codeText, copy));
+
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.textContent = codeText;
+      pre.appendChild(code);
+      toolbar.append(language, copy);
+      card.append(toolbar, pre);
+      container.appendChild(card);
+      cursor = codePattern.lastIndex;
+    }
+
+    const remaining = source.slice(cursor);
+    if (remaining.trim()) {
+      const paragraph = document.createElement("div");
+      paragraph.className = "assistant-prose";
+      paragraph.textContent = remaining.trim();
+      container.appendChild(paragraph);
+    }
+    if (!source.trim()) container.textContent = "";
+  }
+
   function renderMessages() {
     const thread = $("chat-thread");
     if (!thread) return;
@@ -1542,16 +1561,103 @@
       chatMessages.length > 0
     );
 
-    chatMessages.forEach(item => {
+    chatMessages.forEach((item, index) => {
       const bubble = document.createElement("div");
 
       bubble.className =
         "chat-bubble " +
         (item.role === "user" ? "user" : "assistant");
 
-      bubble.textContent = item.content || "";
+      if (item.role === "assistant") {
+        renderAssistantContent(bubble, item.content || "");
+      } else {
+        bubble.textContent = item.content || "";
+      }
 
       thread.appendChild(bubble);
+
+      // Message actions appear after a long press (touch) or right-click (desktop).
+      const actions = document.createElement("div");
+      actions.className = "message-actions";
+      const copyMessage = document.createElement("button");
+      copyMessage.type = "button";
+      copyMessage.textContent = "Copy";
+      copyMessage.addEventListener("click", async () => {
+        const text = String(item.content || "");
+        try {
+          await navigator.clipboard.writeText(text);
+          copyMessage.textContent = "Copied";
+        } catch (_) {
+          const field = document.createElement("textarea");
+          field.value = text;
+          field.style.position = "fixed";
+          field.style.opacity = "0";
+          document.body.appendChild(field);
+          field.select();
+          const copied = document.execCommand("copy");
+          field.remove();
+          copyMessage.textContent = copied ? "Copied" : "Select text";
+        }
+        window.setTimeout(() => { copyMessage.textContent = "Copy"; }, 1400);
+      });
+      actions.appendChild(copyMessage);
+
+      if (item.role === "user") {
+        const editMessage = document.createElement("button");
+        editMessage.type = "button";
+        editMessage.textContent = "Edit";
+        editMessage.addEventListener("click", () => {
+          const panel = document.createElement("div");
+          panel.className = "message-edit-panel";
+          const editor = document.createElement("textarea");
+          editor.value = String(item.content || "");
+          editor.rows = 3;
+          const controls = document.createElement("div");
+          controls.className = "message-edit-controls";
+          const cancel = document.createElement("button");
+          cancel.type = "button";
+          cancel.textContent = "Cancel";
+          cancel.addEventListener("click", () => panel.remove());
+          const submit = document.createElement("button");
+          submit.type = "button";
+          submit.className = "message-edit-submit";
+          submit.textContent = "Save & send";
+          submit.addEventListener("click", () => {
+            const revised = editor.value.trim();
+            if (!revised || busy) return;
+            chatMessages = chatMessages.slice(0, index);
+            panel.remove();
+            const promptInput = $("chat-prompt");
+            if (promptInput) promptInput.value = revised;
+            updateComposerActions();
+            sendChat();
+          });
+          controls.append(cancel, submit);
+          panel.append(editor, controls);
+          bubble.insertAdjacentElement("afterend", panel);
+          editor.focus();
+          editor.setSelectionRange(editor.value.length, editor.value.length);
+        });
+        actions.appendChild(editMessage);
+      }
+
+      bubble.appendChild(actions);
+      let pressTimer = null;
+      const revealActions = () => bubble.classList.add("show-message-actions");
+      bubble.addEventListener("pointerdown", () => {
+        pressTimer = window.setTimeout(revealActions, 520);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach(name =>
+        bubble.addEventListener(name, () => {
+          if (pressTimer) window.clearTimeout(pressTimer);
+          pressTimer = null;
+        })
+      );
+      bubble.addEventListener("contextmenu", event => {
+        event.preventDefault();
+        revealActions();
+      });
+
       if (item.role === "assistant" && Array.isArray(item.sources) && item.sources.length) {
         const resourceWrap = document.createElement("div");
         resourceWrap.className = "chat-resources";
@@ -1579,6 +1685,12 @@
         });
         resourceWrap.append(toggle, list);
         bubble.appendChild(resourceWrap);
+      }
+      if (item.role === "assistant" && item.searchWarning) {
+        const searchStatus = document.createElement("div");
+        searchStatus.className = "muted chat-search-status";
+        searchStatus.textContent = "Live search: " + item.searchWarning;
+        bubble.appendChild(searchStatus);
       }
       if (item.role === "assistant" && item.content) {
         const speak = document.createElement("button");

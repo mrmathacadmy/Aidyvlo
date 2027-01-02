@@ -14,6 +14,18 @@ The chat UI now requests a live web search for normal text-chat prompts and atta
 5. Apply the migrations in order. After the existing rate-limit hardening migrations, apply both `20270103_web_search_rate_limit_scope.sql` and `20270104_rate_limit_web_search_table_scope.sql`. The latter updates the table-level constraint as well as the RPC, so web-search requests are not rejected by the database.
 6. Test while signed in: ask a normal factual question. A small “Sources (N)” control should appear under the assistant response; tap it to reveal source names and open a source in a new tab.
 
+## Database migration order
+
+Apply these SQL files in the Supabase SQL Editor, in this exact order:
+
+1. `20261231_durable_rate_limiting.sql`
+2. `20270101_table_privilege_hardening.sql`
+3. `20270102_rate_limit_search_path_hardening.sql`
+4. `20270103_web_search_rate_limit_scope.sql`
+5. `20270104_rate_limit_web_search_table_scope.sql`
+
+The fifth migration updates the database table constraint to accept the `web-search` scope. Do not skip it; changing the RPC alone is not sufficient.
+
 ## Deploy from GitHub Actions (phone-friendly)
 
 A manual deployment workflow is available at **Actions → Deploy Aidyvlo Edge Functions → Run workflow**.

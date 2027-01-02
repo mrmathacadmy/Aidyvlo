@@ -56,5 +56,5 @@ jobs:
 
           for function_name in "${functions[@]}"; do
             echo "Deploying ${function_name}..."
-            supabase functions deploy "${function_name}" --project-ref "${SUPABASE_PROJECT_REF}"
+            supabase functions deploy "${function_name}" --project-ref "${SUPABASE_PROJECT_REF}" --no-verify-jwt
           done

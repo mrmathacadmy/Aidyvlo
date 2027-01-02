@@ -1649,7 +1649,7 @@
       chatMessages.length > 0
     );
 
-    chatMessages.forEach(item => {
+    chatMessages.forEach((item, index) => {
       const bubble = document.createElement("div");
 
       bubble.className =
@@ -1663,6 +1663,89 @@
       }
 
       thread.appendChild(bubble);
+
+      // Message actions appear after a long press (touch) or right-click (desktop).
+      const actions = document.createElement("div");
+      actions.className = "message-actions";
+      const copyMessage = document.createElement("button");
+      copyMessage.type = "button";
+      copyMessage.textContent = "Copy";
+      copyMessage.addEventListener("click", async () => {
+        const text = String(item.content || "");
+        try {
+          await navigator.clipboard.writeText(text);
+          copyMessage.textContent = "Copied";
+        } catch (_) {
+          const field = document.createElement("textarea");
+          field.value = text;
+          field.style.position = "fixed";
+          field.style.opacity = "0";
+          document.body.appendChild(field);
+          field.select();
+          const copied = document.execCommand("copy");
+          field.remove();
+          copyMessage.textContent = copied ? "Copied" : "Select text";
+        }
+        window.setTimeout(() => { copyMessage.textContent = "Copy"; }, 1400);
+      });
+      actions.appendChild(copyMessage);
+
+      if (item.role === "user") {
+        const editMessage = document.createElement("button");
+        editMessage.type = "button";
+        editMessage.textContent = "Edit";
+        editMessage.addEventListener("click", () => {
+          const panel = document.createElement("div");
+          panel.className = "message-edit-panel";
+          const editor = document.createElement("textarea");
+          editor.value = String(item.content || "");
+          editor.rows = 3;
+          const controls = document.createElement("div");
+          controls.className = "message-edit-controls";
+          const cancel = document.createElement("button");
+          cancel.type = "button";
+          cancel.textContent = "Cancel";
+          cancel.addEventListener("click", () => panel.remove());
+          const submit = document.createElement("button");
+          submit.type = "button";
+          submit.className = "message-edit-submit";
+          submit.textContent = "Save & send";
+          submit.addEventListener("click", () => {
+            const revised = editor.value.trim();
+            if (!revised || busy) return;
+            chatMessages = chatMessages.slice(0, index);
+            panel.remove();
+            const promptInput = $("chat-prompt");
+            if (promptInput) promptInput.value = revised;
+            updateComposerActions();
+            sendChat();
+          });
+          controls.append(cancel, submit);
+          panel.append(editor, controls);
+          bubble.insertAdjacentElement("afterend", panel);
+          editor.focus();
+          editor.setSelectionRange(editor.value.length, editor.value.length);
+        });
+        actions.appendChild(editMessage);
+      }
+
+      bubble.appendChild(actions);
+      let pressTimer = null;
+      const revealActions = () => bubble.classList.add("show-message-actions");
+      bubble.addEventListener("pointerdown", () => {
+        pressTimer = window.setTimeout(revealActions, 520);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach(name =>
+        bubble.addEventListener(name, () => {
+          if (pressTimer) window.clearTimeout(pressTimer);
+          pressTimer = null;
+        })
+      );
+      bubble.addEventListener("contextmenu", event => {
+        event.preventDefault();
+        revealActions();
+      });
+
       if (item.role === "assistant" && Array.isArray(item.sources) && item.sources.length) {
         const resourceWrap = document.createElement("div");
         resourceWrap.className = "chat-resources";
